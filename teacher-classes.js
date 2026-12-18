@@ -1,5 +1,32 @@
 let selectedClassName='';
 
+function pickClass(className){
+  const cls=cleanClassName(className);
+  if(!cls) return;
+  selectedClassName=cls;
+  const select=getEl('classProfileSelect');
+  if(select) select.value=cls;
+  renderClasses();
+}
+
+function pickGrade(grade){
+  const classes=sortedClassList(DB.settings.classes||CLASS_LIST).filter(c=>classGrade(c)===String(grade));
+  if(!classes.length) return;
+  const g=classGrade(selectedClassName), suffix=g?selectedClassName.slice(String(g).length):'';
+  pickClass(classes.find(c=>c.slice(String(grade).length)===suffix)||classes[0]);
+}
+
+function renderClassPicker(){
+  const box=getEl('classPicker');
+  if(!box) return;
+  const classes=sortedClassList(DB.settings.classes||CLASS_LIST);
+  const current=selectedClassName, curGrade=classGrade(current);
+  const grades=[...new Set(classes.map(c=>classGrade(c)).filter(Boolean))];
+  const gradeBtns=grades.map(g=>`<button type="button" class="class-seg-btn seg-grade${g===curGrade?' is-active':''}" onclick="pickGrade('${escapeInlineJsString(g)}')">${escapeHtml(g)}</button>`).join('');
+  const classBtns=classes.filter(c=>classGrade(c)===curGrade).map(c=>`<button type="button" class="class-seg-btn seg-section${c===current?' is-active':''}" onclick="pickClass('${escapeInlineJsString(c)}')">${escapeHtml(c.slice(String(curGrade).length)||c)}</button>`).join('');
+  box.innerHTML=`<div class="class-seg-group"><span class="class-seg-label">Sınıf</span><div class="class-seg">${gradeBtns}</div></div><div class="class-seg-group"><span class="class-seg-label">Şube</span><div class="class-seg">${classBtns}</div></div>`;
+}
+
 function classLink(className,label=''){
   const cls=cleanClassName(className);
   return `<a href="#classes" class="teacher-name-link" onclick="return goClassProfile('${escapeInlineJsString(cls)}')">${escapeHtml(label||cls)}</a>`;
@@ -27,6 +54,7 @@ function renderClasses(){
   const cls=cleanClassName(select.value||selectedClassName||classes[0]||'');
   if(cls&&select.value!==cls&&[...select.options].some(o=>o.value===cls)) select.value=cls;
   selectedClassName=cls;
+  renderClassPicker();
   const items=classScheduleItems(cls);
   const advisor=DB.teachers.find(t=>cleanClassName(t.classAdvisor)===cls);
   const advisorHtml=advisor?` <span style="font-weight:normal;font-size:0.7em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">(${escapeHtml(teacherName(advisor))})</span>`:'';

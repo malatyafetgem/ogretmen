@@ -1757,3 +1757,26 @@ body.obs-desktop-site .top-mobile-brand { display:none !important; }
 body.obs-mobile-mode .obs-sidebar {
   display:none;
 }
+
+/* ── Sınıf seçici (segmentli kontrol: Sınıf + Şube) ── */
+.class-picker-bar { display:flex; align-items:flex-end; justify-content:center; gap:14px 20px; flex-wrap:wrap; }
+.class-picker { display:flex; align-items:flex-end; gap:14px 22px; flex-wrap:wrap; flex:0 1 auto; min-width:0; }
+.class-seg-group { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.class-seg-label { font-size:.7rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--c-muted); text-align:center; }
+.class-seg { display:inline-flex; box-sizing:border-box; height:44px; border:var(--border-ink); border-radius:var(--r); overflow:hidden; background:var(--c-surface); box-shadow:var(--shadow-brutal-xs); }
+.class-seg-btn {
+  min-width:56px; padding:0 14px; border:0; border-left:2px solid var(--c-ink); background:transparent;
+  color:var(--c-ink); font:inherit; font-size:.92rem; font-weight:800; cursor:pointer; text-align:center;
+  transition:background .12s, color .12s;
+}
+.class-seg-btn:first-child { border-left:0; }
+.class-seg-btn:hover { background:#eef2f7; }
+.class-seg-btn.seg-grade.is-active { background:var(--c-blue); color:#fff; }
+.class-seg-btn.seg-section.is-active { background:var(--c-orange); color:var(--c-ink); }
+.class-picker-print { white-space:nowrap; box-sizing:border-box; height:44px; margin:0; padding:0 16px; display:inline-flex; align-items:center; justify-content:center; align-self:flex-end; }
+@media (max-width:575px){
+  .class-picker { flex-direction:column; align-items:stretch; gap:10px; width:100%; }
+  .class-seg-group, .class-seg { width:100%; }
+  .class-seg-btn { flex:1; min-width:0; padding:0 4px; }
+  .class-picker-print { width:100%; }
+}
