@@ -1151,9 +1151,9 @@ body.sheet-print { font-family:"Segoe UI","Helvetica Neue",Roboto,"Inter",Arial,
 .sheet-print .ph-title { font-size:13pt; font-weight:800; letter-spacing:-.01em; color:#0f172a; }
 .sheet-print .ph-sub { margin-top:.6mm; }
 .sheet-print .ph-date { font-size:7pt; color:#64748b; }
-${isTeacherSheet ? `/* Gösterge: fosforlu kalemle işaretli "Nöbet günü" */
+${(isTeacherSheet || isClassSheet) ? `/* Gösterge: fosforlu kalemle işaretli "Nöbet günü" / "Nöbetçi öğretmen" */
 .sheet-print .ph-title::after {
-  content:"Nöbet günü";
+  content:"${isTeacherSheet ? 'Nöbet günü' : 'Nöbetçi öğretmen'}";
   display:inline-block; vertical-align:middle; margin-left:5mm; padding:.3mm 2mm;
   font-size:6.8pt; font-weight:700; letter-spacing:.02em; color:#1e293b;
   background:linear-gradient(to bottom,transparent 12%,#fde047 12%,#fde047 88%,transparent 88%);
@@ -1245,6 +1245,11 @@ ${isClassSheet ? `
 .sheet-print .class-sheet.schedule-sheet tbody .sheet-cell-content strong { font-weight:700; }
 .sheet-print .class-sheet.schedule-sheet tbody tr th.sheet-name { text-align:center; font-weight:800; padding:.1mm .4mm!important; }
 .sheet-print .class-sheet.schedule-sheet thead tr:first-child th[rowspan] { text-align:center; padding-left:0!important; }
+/* Nöbetçi öğretmenin dersi olan hücre: öğretmen çarşafındaki gibi fosforlu şerit + KALIN yazı
+   (hücre zemini td.duty-sheet kuralından gelir); hücrede birden çok öğretmen varsa nöbetçinin kodu kalın */
+.sheet-print .class-sheet.schedule-sheet tbody .sheet-cell-content em.duty-code { font-style:normal; font-weight:800; color:#0f172a; }
+.sheet-print .class-sheet.schedule-sheet tbody tr td.duty-sheet .sheet-cell-content strong,
+.sheet-print .class-sheet.schedule-sheet tbody tr td.duty-sheet strong { font-weight:800; }
 ` : ''}
 ` : ''}
 `;

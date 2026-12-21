@@ -2089,3 +2089,159 @@ body {
   .obs-topbar .obs-tnav-link { padding: 0 11px; gap: 6px; font-size: .84rem; }
   .obs-topbar .top-brand-title { font-size: .95rem; }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   ÇARŞAF PROGRAMI (ekran) — Öğretmen ve Sınıf çarşafı
+   Yazdırmadaki sade ve düzenli görünüm: açık başlık, gün grupları,
+   ince çizgiler, nöbet vurgusu. Dolu hücrenin tablo hücresi olarak
+   kalması sağlanır (ızgara düzeni hücreleri üst üste dizerdi).
+   ═══════════════════════════════════════════════════════════ */
+@media screen {
+  .sheet-scroll .schedule-sheet {
+    width: 100%;
+    border: 0 !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    border-collapse: separate !important;
+    border-spacing: 0;
+    background: #fff;
+    font-size: .8rem;
+  }
+
+  /* Hücre iskeleti: ince, açık çizgiler */
+  .sheet-scroll .schedule-sheet th,
+  .sheet-scroll .schedule-sheet td {
+    border: 0 !important;
+    border-right: 1px solid #e2e8f0 !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    border-radius: 0 !important;
+    box-shadow: none;
+    padding: 4px 3px !important;
+    text-align: center;
+    vertical-align: middle;
+  }
+  .sheet-scroll .schedule-sheet tbody td {
+    display: table-cell !important;
+    min-width: 42px;
+    height: 42px;
+    min-height: 0;
+  }
+
+  /* Başlık: gün satırı + saat satırı, ikisi de yapışkan */
+  .sheet-scroll .schedule-sheet thead th {
+    position: sticky;
+    z-index: 4;
+    color: var(--c-ink) !important;
+    letter-spacing: .06em !important;
+  }
+  .sheet-scroll .schedule-sheet thead tr:first-child th {
+    top: 0;
+    height: 32px;
+    padding: 0 4px !important;
+    background: #eef2f7 !important;
+    font-size: .72rem;
+    font-weight: 800 !important;
+    text-transform: uppercase;
+    border-bottom: 1px solid #cbd5e1 !important;
+  }
+  .sheet-scroll .schedule-sheet thead tr:first-child th.day-a { background: #dbe3ee !important; }
+  .sheet-scroll .schedule-sheet thead tr:nth-child(2) th {
+    top: 32px;
+    height: 26px;
+    padding: 0 !important;
+    background: #fff !important;
+    color: var(--c-muted) !important;
+    font-size: .72rem;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    border-bottom: 2px solid var(--c-ink) !important;
+  }
+  .sheet-scroll .schedule-sheet thead tr:nth-child(2) th.day-a { background: #f1f5f9 !important; }
+  .sheet-scroll .schedule-sheet thead th[rowspan] {
+    top: 0;
+    left: 0;
+    z-index: 6;
+    background: #eef2f7 !important;
+    border-right: 0 !important;
+    border-bottom: 2px solid var(--c-ink) !important;
+    font-size: .74rem;
+    text-transform: uppercase;
+  }
+
+  /* Gün grupları: belirgin ayırıcı çizgi */
+  .sheet-scroll .schedule-sheet .day-start { border-left: 2px solid #1e293b !important; }
+
+  /* Ad / sınıf sütunu */
+  .sheet-scroll .schedule-sheet tbody th.sheet-name {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    min-width: 64px;
+    background: #f8fafc !important;
+    text-align: center;
+    font-size: .85rem;
+    font-weight: 800 !important;
+    letter-spacing: 0 !important;
+    color: var(--c-ink) !important;
+    border-right: 0 !important;
+    box-shadow: none !important;
+  }
+  .sheet-scroll .schedule-sheet .sheet-teacher-code { color: var(--c-ink) !important; font-weight: 800; }
+
+  /* Sınıf seviyeleri arasında kalın çizgi (9 → 10 → 11 → 12) */
+  .sheet-scroll .schedule-sheet tbody .grade-start { border-top: 2px solid #1e293b !important; }
+
+  /* Hücre içeriği */
+  .sheet-scroll .schedule-sheet tbody td.sheet-filled {
+    background: #fff !important;
+    box-shadow: none;
+  }
+  .sheet-scroll .schedule-sheet tbody tr:nth-child(even) td.sheet-filled { background: #f6f8ff !important; }
+  .sheet-scroll .schedule-sheet tbody td.sheet-empty {
+    background: #fff !important;
+    color: #dbe2ec !important;
+  }
+  .sheet-scroll .schedule-sheet tbody tr:hover td.sheet-filled,
+  .sheet-scroll .schedule-sheet tbody tr:hover td.sheet-empty { background: #eef4ff !important; }
+  .sheet-scroll .schedule-sheet .sheet-cell-content strong {
+    display: block;
+    font-size: .8rem;
+    font-weight: 800 !important;
+    line-height: 1.1;
+    color: var(--c-ink) !important;
+  }
+  .sheet-scroll .schedule-sheet .sheet-cell-content span {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: .68rem;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #475569 !important;
+    white-space: nowrap;
+  }
+
+  /* Nöbet vurgusu — öğretmen çarşafında nöbet günü hücreleri */
+  .sheet-scroll .schedule-sheet tbody td.duty-sheet,
+  .sheet-scroll .schedule-sheet tbody td.sheet-filled.duty-sheet {
+    background: #fef9c3 !important;
+    box-shadow: inset 0 0 0 2px var(--c-orange) !important;
+  }
+  .sheet-scroll .schedule-sheet tbody td.duty-sheet .sheet-cell-content strong,
+  .sheet-scroll .schedule-sheet tbody td.duty-sheet strong { color: var(--c-ink) !important; }
+
+  /* Sınıf çarşafı: nöbetçi öğretmenin dersi olan hücre td.duty-sheet ile boyanır;
+     hücrede birden çok öğretmen varsa nöbetçinin kodu kalın görünür */
+  .sheet-scroll .schedule-sheet .sheet-cell-content em.duty-code {
+    font-style: normal;
+    font-weight: 900;
+    color: var(--c-ink);
+  }
+  .sheet-scroll .schedule-sheet tbody td.duty-sheet .sheet-cell-content span { background: rgba(255, 255, 255, .7); }
+}
+
+/* Nöbet düzeni: satır işlem düğmeleri (üste ekle / alta ekle / sil) tek satırda kalsın */
+.duty-row-actions { white-space: nowrap; }
+.duty-row-actions .btn-group .btn { padding-left: 8px; padding-right: 8px; }

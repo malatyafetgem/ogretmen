@@ -266,10 +266,11 @@ function buildTeacherSheet(){
   // isSchedulableTeacher yalnızca boş gün/saat hesapları için kullanılır.
   const teachers=sortedTeachers().filter(t=>t&&teacherLessons(t.id).length>0&&(!f.teacherId||t.id===f.teacherId));
   const days=visibleScheduleDays(f), hours=visibleScheduleHours(f);
-  const head=days.map(d=>`<th colspan="${hours.length}">${d}</th>`).join('');
-  const sub=days.map(()=>hours.map(h=>`<th>${h}</th>`).join('')).join('');
+  const dayTone=di=>di%2===0?'day-a':'day-b';
+  const head=days.map((d,di)=>`<th colspan="${hours.length}" class="${dayTone(di)} day-start">${d}</th>`).join('');
+  const sub=days.map((d,di)=>hours.map((h,hi)=>`<th class="${dayTone(di)}${hi===0?' day-start':''}">${h}</th>`).join('')).join('');
   const rows=teachers.map(t=>{
-    const cells=days.map(d=>{
+    const cells=days.map((d,di)=>{
       const dayCells=[];
       for(let i=0;i<hours.length;i++){
         const h=hours[i];
@@ -284,7 +285,7 @@ function buildTeacherSheet(){
             span++;
           }
         }
-        const duty=t.dutyDay===d?' duty-sheet'+(i===0?' duty-first':'')+(i+span-1===hours.length-1?' duty-last':''):'';
+        const duty=(t.dutyDay===d?' duty-sheet'+(i===0?' duty-first':'')+(i+span-1===hours.length-1?' duty-last':''):'')+' '+dayTone(di)+(i===0?' day-start':'');
         const classes=[...new Set(slot.map(s=>s.className))].join('/');
         const subjects=[...new Set(slot.map(s=>sheetSubjectCode(s.subject)))].join('/');
         const title=slot.map(s=>`${s.subject} ${s.className}`).join(' | ') || (t.dutyDay===d?'Nöbet günü':'');
@@ -304,10 +305,15 @@ function buildClassSheet(){
   const f=scheduleFilters();
   const classes=filteredClassList(f);
   const days=visibleScheduleDays(f), hours=visibleScheduleHours(f);
-  const head=days.map(d=>`<th colspan="${hours.length}">${escapeHtml(d)}</th>`).join('');
-  const sub=days.map(()=>hours.map(h=>`<th>${h}</th>`).join('')).join('');
+  const dayTone=di=>di%2===0?'day-a':'day-b';
+  const head=days.map((d,di)=>`<th colspan="${hours.length}" class="${dayTone(di)} day-start">${escapeHtml(d)}</th>`).join('');
+  const sub=days.map((d,di)=>hours.map((h,hi)=>`<th class="${dayTone(di)}${hi===0?' day-start':''}">${h}</th>`).join('')).join('');
+  let prevGrade=null;
   const rows=classes.map(cls=>{
-    const cells=days.map(d=>{
+    const grade=String(classGrade(cls)||'');
+    const gradeStart=(prevGrade!==null&&grade!==prevGrade)?' grade-start':'';
+    prevGrade=grade;
+    const cells=days.map((d,di)=>{
       const dayCells=[];
       for(let i=0;i<hours.length;i++){
         const h=hours[i];
@@ -322,15 +328,21 @@ function buildClassSheet(){
             span++;
           }
         }
-        const names=[...new Set(slot.map(s=>sheetTeacherCode(teacherById(s.teacherId))))].join('/');
+        // Öğretmen kodları; o gün nöbetçi olanlar vurgulanır (Öğretmen Çarşaf'taki nöbet günü gibi)
+        const names=[...new Set(slot.map(s=>s.teacherId))].map(id=>{
+          const t=teacherById(id), code=escapeHtml(sheetTeacherCode(t));
+          return (t&&t.dutyDay===d)?`<em class="duty-code" title="Nöbetçi öğretmen">${code}</em>`:code;
+        }).join('/');
         const subjects=[...new Set(slot.map(s=>sheetSubjectCode(s.subject)))].join('/');
-        const title=slot.map(s=>`${s.subject} · ${teacherName(teacherById(s.teacherId))}`).join(' | ');
-        dayCells.push(`<td colspan="${span}" class="${slot.length?'sheet-filled sheet-cell-content':'sheet-empty'}" title="${escapeHtml(title)}">${slot.length?`<strong>${escapeHtml(subjects)}</strong><span>${escapeHtml(names)}</span>`:'—'}</td>`);
+        const title=slot.map(s=>`${s.subject} · ${teacherName(teacherById(s.teacherId))}${teacherById(s.teacherId)?.dutyDay===d?' (nöbetçi)':''}`).join(' | ');
+        const hasDuty=slot.some(x=>teacherById(x.teacherId)?.dutyDay===d);
+        const tone=(hasDuty?' duty-sheet':'')+' '+dayTone(di)+(i===0?' day-start':'')+gradeStart;
+        dayCells.push(`<td colspan="${span}" class="${slot.length?'sheet-filled sheet-cell-content':'sheet-empty'}${tone}" title="${escapeHtml(title)}">${slot.length?`<strong>${escapeHtml(subjects)}</strong><span>${names}</span>`:'—'}</td>`);
         i+=span-1;
       }
       return dayCells.join('');
     }).join('');
-    return `<tr><th class="sheet-name">${escapeHtml(cls)}</th>${cells}</tr>`;
+    return `<tr><th class="sheet-name${gradeStart}">${escapeHtml(cls)}</th>${cells}</tr>`;
   }).join('');
   const cellCount=days.length*hours.length;
   return `<div class="table-responsive sheet-scroll"><table class="table table-bordered schedule-sheet class-sheet" data-cell-count="${cellCount}"><thead><tr><th rowspan="2">Sınıf</th>${head}</tr><tr>${sub}</tr></thead><tbody>${rows}</tbody></table></div>`;

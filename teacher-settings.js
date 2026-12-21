@@ -165,7 +165,19 @@ function buildDutySettings(){
 
 function dutyPlaceRow(place,index,assignments={}){
   const cells=schoolDays().map(day=>`<td><select class="form-select form-select-sm duty-teacher-select" data-day="${escapeHtml(day)}">${teacherSelectOptions(assignments[`${place}__${day}`]||'', 'Boş')}</select></td>`).join('');
-  return `<tr class="duty-place-row" data-row="${index}"><td class="place-cell"><input class="form-control form-control-sm duty-place-input" value="${escapeHtml(place)}" placeholder="Nöbet yeri"></td>${cells}<td class="no-print"><button class="btn btn-sm btn-outline-danger" onclick="removeSettingsRow(this)">Sil</button></td></tr>`;
+  return `<tr class="duty-place-row" data-row="${index}"><td class="place-cell"><input class="form-control form-control-sm duty-place-input" value="${escapeHtml(place)}" placeholder="Nöbet yeri"></td>${cells}<td class="no-print duty-row-actions"><div class="btn-group btn-group-sm" role="group"><button class="btn btn-outline-secondary" title="Bu satırın üstüne yeni satır ekle" onclick="insertDutyPlaceRow(this,'before')"><i class="fas fa-arrow-up me-1"></i>Ekle</button><button class="btn btn-outline-secondary" title="Bu satırın altına yeni satır ekle" onclick="insertDutyPlaceRow(this,'after')"><i class="fas fa-arrow-down me-1"></i>Ekle</button><button class="btn btn-outline-danger" onclick="removeSettingsRow(this)">Sil</button></div></td></tr>`;
+}
+
+// Seçili satırın üstüne/altına boş nöbet yeri satırı ekler (mevcut satırlara dokunmaz).
+// Kayıtta nöbet yerlerinin sırası tablodaki sıradır; araya eklenen satır o sırayla kaydedilir.
+function insertDutyPlaceRow(btn,where){
+  if(!requireSettingsAdmin()) return;
+  const row=btn.closest('tr');
+  if(!row) return;
+  row.insertAdjacentHTML(where==='before'?'beforebegin':'afterend',dutyPlaceRow('',Date.now(),{}));
+  const added=where==='before'?row.previousElementSibling:row.nextElementSibling;
+  const input=added&&added.querySelector('.duty-place-input');
+  if(input) input.focus();
 }
 
 function addDutyPlaceRow(){
