@@ -117,10 +117,9 @@ function renderTeachers(){
 }
 function teacherTableHtml(rows,{actions=false}={}){
   if(!rows.length) return `<tbody><tr><td>${emptyState('Kayıt bulunamadı.')}</td></tr></tbody>`;
-  return `<thead><tr><th>#</th><th>Ad Soyad</th><th class="tc-print-col">T.C. Kimlik No</th><th>Branş</th><th>Sınıf</th><th>Nöbet</th><th>Ders</th><th>Görev</th>${actions?'<th class="no-print">İşlem</th>':''}</tr></thead><tbody>${rows.map((t,i)=>{
+  return `<thead><tr><th>#</th><th>Ad Soyad</th><th>Branş</th><th>Sınıf</th><th>Nöbet</th><th>Ders</th><th>Görev</th>${actions?'<th class="no-print">İşlem</th>':''}</tr></thead><tbody>${rows.map((t,i)=>{
     const lessons=teacherLessons(t.id), tasks=teacherTasks(t.id), selected=t.id===selectedTeacherId?' selected-row':'';
-    const tcRaw=t._tcRaw||'';
-    return `<tr class="teacher-row${selected}" data-teacher-id="${escapeHtml(t.id)}" onclick="goTeacherProfile(this.dataset.teacherId)"><td>${i+1}</td><td><strong>${teacherLink(t)}</strong><br><small class="tc-screen-mask">${escapeHtml(maskTc(tcRaw))}</small></td><td class="tc-print-col">${escapeHtml(tcRaw||'—')}</td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.classAdvisor||'—')}</td><td>${escapeHtml([t.dutyDay,t.dutyPlace].filter(Boolean).join(' / ')||'—')}</td><td>${uniqueScheduleHourCount(lessons,'teacher')}</td><td>${tasks.length}</td>${actions?`<td class="no-print table-actions"><button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation();openTeacherModal(this.closest('tr').dataset.teacherId)"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();deleteTeacher(this.closest('tr').dataset.teacherId)"><i class="fas fa-trash"></i></button></td>`:''}</tr>`;
+    return `<tr class="teacher-row${selected}" data-teacher-id="${escapeHtml(t.id)}" onclick="goTeacherProfile(this.dataset.teacherId)"><td>${i+1}</td><td><strong>${teacherLink(t)}</strong></td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.classAdvisor||'—')}</td><td>${escapeHtml([t.dutyDay,t.dutyPlace].filter(Boolean).join(' / ')||'—')}</td><td>${uniqueScheduleHourCount(lessons,'teacher')}</td><td>${tasks.length}</td>${actions?`<td class="no-print table-actions"><button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation();openTeacherModal(this.closest('tr').dataset.teacherId)"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();deleteTeacher(this.closest('tr').dataset.teacherId)"><i class="fas fa-trash"></i></button></td>`:''}</tr>`;
   }).join('')}</tbody>`;
 }
 function renderTeacherReport(){
@@ -245,7 +244,6 @@ function openTeacherModal(id=''){
     getEl('t'+k).value=t?.[map[k]]||'';
   });
   getEl('tRole').value=t?resolveTeacherRole(t):'Öğretmen';
-  getEl('tIdentityNo').value=t?._tcRaw||'';
   if(nameParts){ getEl('tFirstName').value=nameParts.first; getEl('tLastName').value=nameParts.last; }
   getEl('tFreeDay').value=t?.freeDay||'';
   getEl('tDutyDay').value=t?.dutyDay||'';
@@ -254,13 +252,6 @@ function openTeacherModal(id=''){
   const subjects=t?.subjects?.length ? [...t.subjects] : (scheduleSubjects.length ? scheduleSubjects : (t?.branch ? [t.branch] : []));
   renderTeacherSubjectsList(subjects);
   bootstrap.Modal.getOrCreateInstance(getEl('teacherModal')).show();
-}
-
-function toggleTcVisibility(btn){
-  const input=getEl('tIdentityNo'); if(!input) return;
-  const show=input.type==='password';
-  input.type=show?'text':'password';
-  btn.innerHTML=show?'<i class="fas fa-eye-slash"></i>':'<i class="fas fa-eye"></i>';
 }
 
 function renderTeacherSubjectsList(subjects){
@@ -278,17 +269,17 @@ function saveTeacherForm(){
     showToast('Öğretmen kaydetmek için admin yetkisi gerekir.','warning');
     return;
   }
-  const oldId=getEl('teacherId').value, rawTc=getEl('tIdentityNo').value.trim().replace(/\D+/g,'');
-  const hashed=rawTc?tcHash(rawTc):'';
-  const id=hashed||oldId||uid('t');
+  const oldId=getEl('teacherId').value;
+  const existing=oldId?teacherById(oldId):null;
+  // Öğretmen No: mevcut öğretmende korunur; yeni öğretmene sıradaki numara verilir (Ayarlar'dan değiştirilebilir)
+  const no=existing?.no?teacherNoValue(existing.no):nextTeacherNo();
+  const id=existing?.id||teacherIdForNo(no);
   const draft={firstName:getEl('tFirstName').value.trim(),lastName:getEl('tLastName').value.trim()};
   const nameParts=teacherNameParts(draft);
   const subjectsList=getEl('tSubjectsList');
   const subjects=[...subjectsList?.querySelectorAll('input[type=checkbox]:checked')||[]].map(cb=>cb.value);
-  const t={id,firstName:nameParts.first,lastName:nameParts.last,branch:getEl('tBranch').value.trim(),role:getEl('tRole').value||'Öğretmen',classAdvisor:cleanClassName(getEl('tClassAdvisor').value),club:getEl('tClub').value.trim(),project:getEl('tProject').value.trim(),freeDay:getEl('tFreeDay').value,dutyDay:getEl('tDutyDay').value,dutyPlace:getEl('tDutyPlace').value.trim(),scheduleNote:getEl('tScheduleNote').value.trim(),subjects};
-  if(rawTc) t._tcRaw=rawTc;
+  const t={...(existing||{}),id,no,firstName:nameParts.first,lastName:nameParts.last,branch:getEl('tBranch').value.trim(),role:getEl('tRole').value||'Öğretmen',classAdvisor:cleanClassName(getEl('tClassAdvisor').value),club:getEl('tClub').value.trim(),project:getEl('tProject').value.trim(),freeDay:getEl('tFreeDay').value,dutyDay:getEl('tDutyDay').value,dutyPlace:getEl('tDutyPlace').value.trim(),scheduleNote:getEl('tScheduleNote').value.trim(),subjects};
   if(!t.firstName||!t.lastName){showToast('Ad ve soyad zorunlu.','warning');return;}
-  if(oldId&&oldId!==id){DB.schedules.forEach(s=>{if(s.teacherId===oldId)s.teacherId=id;}); (DB.tasks||[]).forEach(g=>{if(g.teacherId===oldId)g.teacherId=id;}); if(selectedTeacherId===oldId)selectedTeacherId=id;}
   const i=DB.teachers.findIndex(x=>x.id===oldId||x.id===id);
   if(i>=0)DB.teachers[i]=t; else DB.teachers.push(t);
   saveDB();
@@ -333,35 +324,13 @@ function isBlankProfileValue(value){
   const text=String(value ?? '').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
   return !text || text==='—' || text==='-';
 }
-function profileInfoTc(tcRaw){
-  const masked=maskTc(tcRaw||'');
-  const full=escapeHtml(tcRaw||'—');
-  if(!tcRaw) return `<div class="col-6 col-xl-3 profile-info-empty"><div class="info-line profile-info"><span><i class="fas fa-fingerprint me-1"></i>T.C. Kimlik No</span><strong>—</strong></div></div>`;
-  return `<div class="col-6 col-xl-3"><div class="info-line profile-info"><span><i class="fas fa-fingerprint me-1"></i>T.C. Kimlik No</span><strong class="tc-field" data-tc="${full}" data-masked="${escapeHtml(masked)}" data-revealed="0"><span class="tc-display">${escapeHtml(masked)}</span><button class="btn-tc-reveal no-print" onclick="toggleTcReveal(this.closest('.tc-field'))" title="TC'yi göster/gizle"><i class="fas fa-eye"></i></button></strong></div></div>`;
-}
 function profileInfo(label,value,icon){ return `<div class="col-6 col-xl-3${isBlankProfileValue(value)?' profile-info-empty':''}"><div class="info-line profile-info"><span><i class="${icon} me-1"></i>${label}</span><strong>${escapeHtml(value)}</strong></div></div>`; }
-function toggleTcReveal(field){
-  if(!field) return;
-  const revealed=field.dataset.revealed==='1';
-  const display=field.querySelector('.tc-display');
-  const btn=field.querySelector('.btn-tc-reveal i');
-  if(revealed){
-    display.textContent=field.dataset.masked;
-    field.dataset.revealed='0';
-    if(btn) btn.className='fas fa-eye';
-  } else {
-    display.textContent=field.dataset.tc;
-    field.dataset.revealed='1';
-    if(btn) btn.className='fas fa-eye-slash';
-  }
-}
 function profileInfoRaw(label,valueHtml,icon){ return `<div class="col-6 col-xl-3${isBlankProfileValue(valueHtml)?' profile-info-empty':''}"><div class="info-line profile-info"><span><i class="${icon} me-1"></i>${label}</span><strong>${valueHtml}</strong></div></div>`; }
 function buildTeacherPersonalInfo(t, lessons, tasks, free){
   const extraHtml = Object.entries(t.extraFields||{}).map(([label,value])=>
     value ? profileInfo(label, value, 'fas fa-tag') : ''
   ).join('');
   return `<div class="row g-3 profile-info-grid-print">
-      ${profileInfoTc(t._tcRaw||'')}
       ${profileInfo('Branş',t.branch||'—','fas fa-book-open')}
       ${profileInfo('Sınıf Öğretmenliği',t.classAdvisor||'—','fas fa-users')}
       ${profileInfo('Kulüp',t.club||'—','fas fa-people-group')}

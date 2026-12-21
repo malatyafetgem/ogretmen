@@ -22,7 +22,10 @@ const APP_FILES = [
   'sw.js'
 ];
 const appPath = file => BASE_PATH + file;
-const ASSETS = APP_FILES.map(appPath);
+// index.html bu dosyaları ?v=<sürüm> ile yükler; önbelleğe de aynı adreslerle alınır
+const VERSIONED = file => /\.(js|css)$/.test(file) && file !== 'version.js' && file !== 'sw.js';
+const ASSETS = APP_FILES.map(file => appPath(VERSIONED(file) ? file + '?v=' + encodeURIComponent(APP_VERSION) : file));
+const NETWORK_TIMEOUT = 3000;
 const INDEX_URL = appPath('index.html');
 
 function isAppAsset(url) {
@@ -35,6 +38,17 @@ function safeCachePut(cache, request, response) {
   const url = new URL(typeof request === 'string' ? request : request.url, self.location.href);
   if (url.origin !== self.location.origin || !response || !response.ok || response.type === 'opaque') return Promise.resolve();
   return cache.put(request, response).catch(() => {});
+}
+
+// Ağı en fazla ms kadar bekler; yavaşsa önbelleğe düşülür (açılış ağ yüzünden takılmasın)
+function fetchWithTimeout(request, options, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timeout')), ms);
+    fetch(request, options).then(
+      response => { clearTimeout(timer); resolve(response); },
+      error => { clearTimeout(timer); reject(error); }
+    );
+  });
 }
 
 function precache(cache) {
@@ -60,22 +74,35 @@ self.addEventListener('fetch', event => {
 
   if (event.request.mode === 'navigate' || url.pathname === BASE_PATH || url.pathname === INDEX_URL) {
     event.respondWith(
-      fetch(event.request).then(response => {
+      fetchWithTimeout(event.request, undefined, NETWORK_TIMEOUT).then(response => {
         const copy = response.clone();
         caches.open(CACHE_NAME).then(cache => safeCachePut(cache, INDEX_URL, copy));
         return response;
-      }).catch(() => caches.match(INDEX_URL, { ignoreSearch: true }))
+      }).catch(() => caches.match(INDEX_URL, { ignoreSearch: true }).then(hit => hit || fetch(event.request)))
     );
     return;
   }
 
   if (isAppAsset(url)) {
+    // Sürüm numaralı (?v=) dosyalar o sürüm için değişmez: önce önbellek, ağa gerek yok.
+    // Sürüm her değişiklikte artırıldığı için yeni sürüm yeni adres = önbellekte yok = ağdan gelir.
+    if (url.searchParams.has('v')) {
+      event.respondWith(
+        caches.match(event.request).then(hit => hit || fetch(event.request).then(response => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => safeCachePut(cache, event.request, copy));
+          return response;
+        }))
+      );
+      return;
+    }
+    // Sürümsüz dosyalar (version.js, manifest, simge): taze olsun diye ağ öncelikli, yavaşsa önbellek
     event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).then(response => {
+      fetchWithTimeout(event.request, { cache: 'no-store' }, NETWORK_TIMEOUT).then(response => {
         const copy = response.clone();
         caches.open(CACHE_NAME).then(cache => safeCachePut(cache, event.request, copy));
         return response;
-      }).catch(() => caches.match(event.request, { ignoreSearch: true }))
+      }).catch(() => caches.match(event.request, { ignoreSearch: true }).then(hit => hit || fetch(event.request)))
     );
     return;
   }

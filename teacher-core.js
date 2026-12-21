@@ -14,9 +14,9 @@ const LESSON_TIMES = [
 ];
 const CLASS_LIST = ['9A','9B','9C','9D','10A','10B','10C','10D','11A','11B','11C','11D','12A','12B'];
 const CLASS_MIGRATION_VERSION = 'classes-no-12cd-v1';
-const DATA_NORMALIZATION_VERSION = 'subject-secmeli-migration-v2';
-const TEACHER_FIELDS = ['ADI','SOYADI','T.C. KİMLİK NO','BRANŞI','SINIFI','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ','DERS PROGRAMI'];
-const SCHEDULE_IMPORT_FIELDS = ['SINIF','GÜN','DERS SAATİ','ÖĞRETMEN T.C.','ÖĞRETMEN','DERS','BAŞLANGIÇ','BİTİŞ','NOT'];
+const DATA_NORMALIZATION_VERSION = 'teacher-no-v1';
+const TEACHER_FIELDS = ['ADI','SOYADI','ÖĞRETMEN NO','BRANŞI','SINIFI','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ','DERS PROGRAMI'];
+const SCHEDULE_IMPORT_FIELDS = ['SINIF','GÜN','DERS SAATİ','ÖĞRETMEN NO','ÖĞRETMEN','DERS','BAŞLANGIÇ','BİTİŞ','NOT'];
 const SUBJECT_CATALOG = [
   ['Beden Eğitimi ve Spor','BED'],
   ['Bilişim Teknolojileri ve Yazılım','BİL'],
@@ -110,17 +110,28 @@ function normalizeDB(d){
   d.settings.subjects=normalizeSubjectSettings(d.settings.subjects);
   SUBJECT_SETTINGS_RUNTIME=d.settings.subjects.map(s=>({...s,key:plainKey(s.name)}));
   d.settings.sharedLessonPairs=normalizeSharedLessonPairs(d.settings.sharedLessonPairs);
-  d.teachers=sortedTeachers((Array.isArray(d.teachers)?d.teachers:[]).map(normalizeTeacherRecord));
-  // teacherId migration: eski kayıtlarda teacherId ham TC olabilir → hash'e çevir
-  const teacherIdMap=new Map();
-  d.teachers.forEach(t=>{ if(t._tcRaw) teacherIdMap.set(t._tcRaw,t.id); });
+  const rawTeachers=Array.isArray(d.teachers)?d.teachers:[];
+  // Çok eski kayıtlarda ders/görev öğretmene ham numarayla bağlı olabilir: yalnızca bu dönüşüm için
+  // geçici eşleme kurulur, hiçbir yerde saklanmaz.
+  const legacyIdMap=new Map();
+  rawTeachers.forEach(t=>{
+    const digits=String(t._tcRaw||t.identityNo||(/^\d{11}$/.test(String(t.id||''))?t.id:'')).replace(/\D+/g,'');
+    if(digits&&t.id) legacyIdMap.set(digits,t.id);
+  });
+  d.teachers=sortedTeachers(rawTeachers.map(normalizeTeacherRecord));
+  // Öğretmen No: pozitif tamsayı, benzersiz. Kimlik de numaradan türer ('t12').
+  const idRemap=assignTeacherNumbers(d.teachers);
+  const relinkTeacherId=id=>{
+    const legacy=legacyIdMap.has(id)?legacyIdMap.get(id):id;
+    return idRemap.has(legacy)?idRemap.get(legacy):legacy;
+  };
   d.schedules=normalizeScheduleRecords((Array.isArray(d.schedules)?d.schedules:[]).map(s=>{
-    if(teacherIdMap.has(s.teacherId)) return {...s,teacherId:teacherIdMap.get(s.teacherId)};
-    return s;
+    const next=relinkTeacherId(s.teacherId);
+    return next===s.teacherId?s:{...s,teacherId:next};
   }));
   d.tasks=(Array.isArray(d.tasks)?d.tasks:[]).map(task=>{
-    if(teacherIdMap.has(task.teacherId)) return {...task,teacherId:teacherIdMap.get(task.teacherId)};
-    return task;
+    const next=relinkTeacherId(task.teacherId);
+    return next===task.teacherId?task:{...task,teacherId:next};
   });
   d.meta.dataNormalizationVersion=DATA_NORMALIZATION_VERSION;
   return d;
@@ -220,11 +231,16 @@ function readStorage(key){ try{ return localStorage.getItem(key); }catch(e){ ret
 function writeStorage(key,value){ MEMORY_DB_VALUE=value; try{ localStorage.setItem(key,value); }catch(e){} }
 function readSession(){ try{ return sessionStorage.getItem('obsLoggedIn')==='1'; }catch(e){ return MEMORY_SESSION_LOGGED_IN; } }
 function writeSession(){ MEMORY_SESSION_LOGGED_IN=true; try{ sessionStorage.setItem('obsLoggedIn','1'); }catch(e){} }
-function clearSession(){ MEMORY_SESSION_LOGGED_IN=false; try{ sessionStorage.removeItem('obsLoggedIn'); }catch(e){} }
+function clearSession(){ MEMORY_SESSION_LOGGED_IN=false; try{ sessionStorage.removeItem('obsLoggedIn'); }catch(e){} clearAuthHint(); }
+// Cihazda oturum olduğuna dair küçük ipucu ('admin' | 'user'): giriş formunu hiç göstermeden açılışı hızlandırır.
+// Yetki kararı ipucuyla verilmez; Firebase oturumu ve sunucu kuralları geçerlidir.
+function readAuthHint(){ try{ const v=localStorage.getItem('obsAuthHint'); return v==='admin'||v==='user'?v:''; }catch(e){ return ''; } }
+function writeAuthHint(role){ try{ if(role==='admin'||role==='user') localStorage.setItem('obsAuthHint',role); }catch(e){} }
+function clearAuthHint(){ try{ localStorage.removeItem('obsAuthHint'); }catch(e){} }
+function endAuthPending(){ document.documentElement.classList.remove('auth-pending'); }
 function dbForStorage(db){
-  // _tcRaw Firebase'e kaydedilir — modalda gösterilmesi için gerekli
-  // Güvenlik notu: TC verisi Firebase güvenlik kurallarıyla korunmalı
-  return {...db, teachers: db.teachers.map(t=>({...t}))};
+  // Kimlik numarası türünden hiçbir alan (_tcRaw, identityNo) kaydedilmez
+  return {...db, teachers: db.teachers.map(t=>{ const {_tcRaw, identityNo, ...rest}=t; return {...rest}; })};
 }
 function isAdminUser(){ return CURRENT_ROLE === 'admin'; }
 function requireAdminAction(message='Bu işlem için admin yetkisi gerekir.'){
@@ -366,20 +382,41 @@ async function hydrateRemoteDB(){
     REMOTE_HYDRATE_PROMISE=null;
   }
 }
-function fnv1a32(str){
-  let h=2166136261;
-  for(let i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=(h*16777619)>>>0; }
-  return 'tc'+h.toString(16).padStart(8,'0');
+/* ── Öğretmen No ──────────────────────────────────────────────
+   Her öğretmenin pozitif tamsayı bir numarası vardır (t.no). Dahili kimlik
+   de bu numaradan türer ('t12'). Ders ve görev kayıtları kimlikle bağlıdır;
+   numara değişirse kayıtlar yeni kimliğe taşınır (Ayarlar > Öğretmen Numaraları).
+   Numara ekranlarda gösterilmez; Excel aktarımlarında anahtar olarak kullanılır. */
+function teacherNoValue(v){
+  const text=String(v??'').trim().replace(',','.');
+  if(!/^\d+(\.0+)?$/.test(text)) return 0;
+  const n=Number(text);
+  return Number.isSafeInteger(n)&&n>0?n:0;
 }
-function tcHash(identityNo){
-  const digits=String(identityNo||'').replace(/\D+/g,'').trim();
-  return digits ? fnv1a32(digits) : '';
+function teacherIdForNo(no){ return 't'+teacherNoValue(no); }
+function teacherByNo(no,list=DB.teachers){
+  const n=teacherNoValue(no);
+  return n?(list.find(t=>teacherNoValue(t.no)===n)||null):null;
 }
-function maskTc(identityNo){
-  const s=String(identityNo||'').replace(/\D+/g,'');
-  if(!s) return '—';
-  if(s.length<=4) return '*'.repeat(s.length);
-  return s.slice(0,2)+'*'.repeat(s.length-4)+s.slice(-2);
+function nextTeacherNo(list=DB.teachers){
+  return (Array.isArray(list)?list:[]).reduce((max,t)=>Math.max(max,teacherNoValue(t.no)),0)+1;
+}
+// Numarası olmayan/çakışan öğretmenlere numara verir (alfabetik sırada, mevcut en büyük numaradan sonra).
+// Kimliği numaradan türetir. Eski kimlik → yeni kimlik eşlemesini döndürür.
+function assignTeacherNumbers(teachers){
+  const used=new Set(), pending=[];
+  teachers.forEach(t=>{
+    const n=teacherNoValue(t.no);
+    if(n&&!used.has(n)){ t.no=n; used.add(n); } else pending.push(t);
+  });
+  let next=[...used].reduce((m,n)=>Math.max(m,n),0)+1;
+  pending.forEach(t=>{ t.no=next++; });
+  const idRemap=new Map();
+  teachers.forEach(t=>{
+    const id=teacherIdForNo(t.no);
+    if(t.id!==id){ idRemap.set(t.id,id); t.id=id; }
+  });
+  return idRemap;
 }
 function getEl(id){ return document.getElementById(id); }
 function escapeHtml(v){ return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
@@ -478,15 +515,12 @@ function resolveTeacherRole(t){
 }
 function normalizeTeacherRecord(t){
   const parts=teacherNameParts(t);
-  // Eğer id zaten hash biçiminde ('tc' + 8 hex) ise yeniden hashlenmesin
-  const alreadyHashed=/^tc[0-9a-f]{8}$/.test(String(t.id||''));
-  const rawTc=alreadyHashed ? (t._tcRaw||'') : String(t.identityNo||t.id||'').replace(/\D+/g,'').trim();
-  const hashed=alreadyHashed ? t.id : (rawTc ? tcHash(rawTc) : (t.id||uid('t')));
-  const id=hashed||t.id||uid('t');
+  const id=t.id||uid('t');
   const rec={...t, id, firstName:parts.first, lastName:parts.last, branch:normalizeBranchName(t.branch), classAdvisor:cleanClassName(t.classAdvisor)};
   // Rol ataması: sabit listeden veya kayıtlı değerden
   rec.role=resolveTeacherRole({...rec, firstName:parts.first, lastName:parts.last});
-  if(rawTc) rec._tcRaw=rawTc; else delete rec._tcRaw;
+  // Kimlik numarası türünden hiçbir veri tutulmaz
+  delete rec._tcRaw;
   delete rec.identityNo;
   delete rec.phone;
   delete rec.email;
@@ -592,10 +626,7 @@ function mapHeaderKey(h){ return normalizeText(h).replace(/\./g,'').replace(/ı/
 function teacherFromRow(row){
   const lookup={}; Object.keys(row||{}).forEach(k=>lookup[mapHeaderKey(k)]=row[k]);
   const get=(...ks)=>{ for(const k of ks){ const v=lookup[mapHeaderKey(k)]; if(v!==undefined&&v!==null&&String(v).trim()!=='') return String(v).trim(); } return ''; };
-  const rawTc=get('T.C. KİMLİK NO','TC Kimlik No','TCKN').replace(/\D+/g,'');
-  const hashed=rawTc?tcHash(rawTc):'';
-  const rec={ id:hashed||uid('t'), firstName:get('ADI','Adı','Ad'), lastName:get('SOYADI','Soyadı','Soyad'), branch:get('BRANŞI','Branşı','Branş'), classAdvisor:cleanClassName(get('SINIFI','Sınıfı','Sınıf')), club:get('KULÜP','Kulüp'), project:get('PROJE','Proje'), freeDay:get('BOŞ GÜN','Boş Gün'), dutyDay:get('NÖBET GÜNÜ','Nöbet Günü'), dutyPlace:get('NÖBET YERLERİ','Nöbet Yerleri','NÖBET YERİ','Nöbet Yeri'), scheduleNote:get('DERS PROGRAMI','Ders Programı') };
-  if(rawTc) rec._tcRaw=rawTc;
+  const rec={ id:uid('t'), firstName:get('ADI','Adı','Ad'), lastName:get('SOYADI','Soyadı','Soyad'), branch:get('BRANŞI','Branşı','Branş'), classAdvisor:cleanClassName(get('SINIFI','Sınıfı','Sınıf')), club:get('KULÜP','Kulüp'), project:get('PROJE','Proje'), freeDay:get('BOŞ GÜN','Boş Gün'), dutyDay:get('NÖBET GÜNÜ','Nöbet Günü'), dutyPlace:get('NÖBET YERLERİ','Nöbet Yerleri','NÖBET YERİ','Nöbet Yeri'), scheduleNote:get('DERS PROGRAMI','Ders Programı') };
   return rec;
 }
 function rowLookup(row){
@@ -609,22 +640,6 @@ function rowLookup(row){
     return '';
   };
 }
-function teacherByImportValue(identityNo='',name=''){
-  const digits=String(identityNo||'').replace(/\D+/g,'').trim();
-  if(digits){
-    const hash=tcHash(digits);
-    const byHash=DB.teachers.find(t=>t.id===hash);
-    if(byHash) return byHash;
-    // fallback: eski sistemden gelmiş ham TC ID'si
-    const byRawId=DB.teachers.find(t=>String(t.id||'')===digits);
-    if(byRawId) return byRawId;
-    const byTcRaw=DB.teachers.find(t=>String(t._tcRaw||'')===digits);
-    if(byTcRaw) return byTcRaw;
-  }
-  const key=plainKey(name);
-  return key ? DB.teachers.find(t=>plainKey(teacherName(t))===key) || null : null;
-}
-
 async function login(){
   const email=getEl('loginEmail').value.trim(), pass=getEl('loginPass').value, err=getEl('loginError');
   if(!initFirebase()){ err.textContent='Firebase bağlantısı hazır değil.'; err.classList.remove('d-none'); return; }
@@ -660,6 +675,7 @@ function togglePassword(){
   icon.className=i.type==='password'?'fas fa-eye':'fas fa-eye-slash';
 }
 function startApp(){
+  endAuthPending();
   getEl('loginScreen').style.display='none';
   getEl('mainApp').style.display='block';
   const b=getEl('versionBadge'); if(b)b.textContent=window.OBS_APP_VERSION||'dev';
@@ -668,6 +684,17 @@ function startApp(){
   renderDashboard();
   sTab((location.hash||'#dashboard').slice(1));
   APP_STARTED=true;
+}
+function refreshRoleInBackground(user){
+  user.getIdTokenResult(true).then(tokenResult=>{
+    const role=tokenResult.claims.admin===true?'admin':'user';
+    writeAuthHint(role);
+    if(role!==CURRENT_ROLE){
+      CURRENT_ROLE=role;
+      applyAuthUiState();
+      if(APP_STARTED) renderAll();
+    }
+  }).catch(()=>{});
 }
 async function handleAuthUser(user){
   if(!user){
@@ -679,17 +706,21 @@ async function handleAuthUser(user){
     applyAuthUiState();
     getEl('mainApp').style.display='none';
     getEl('loginScreen').style.display='flex';
+    endAuthPending();
     return;
   }
   CURRENT_USER=user;
+  // Önbellekteki belirteçle hızlıca rolü belirle (ağ gerektirmez); güncel yetki arka planda tazelenir
   try {
-  const tokenResult = await user.getIdTokenResult(true);
-  CURRENT_ROLE = tokenResult.claims.admin === true ? 'admin' : 'user';
-} catch (e) {
-  CURRENT_ROLE = 'user';
-}
+    const tokenResult = await user.getIdTokenResult();
+    CURRENT_ROLE = tokenResult.claims.admin === true ? 'admin' : 'user';
+  } catch (e) {
+    CURRENT_ROLE = readAuthHint() || 'user';
+  }
   applyAuthUiState();
   writeSession();
+  writeAuthHint(CURRENT_ROLE);
+  refreshRoleInBackground(user);
   const hasLocalData=Array.isArray(DB.teachers)&&DB.teachers.length>0;
   if(!APP_STARTED&&hasLocalData) startApp();
   showSyncState('Bulut bağlanıyor','');
@@ -704,6 +735,14 @@ async function handleAuthUser(user){
 }
 document.addEventListener('DOMContentLoaded',()=>{
   hydrateStaticSelects();
+  // Bu cihazda daha önce giriş yapılmışsa yerel kopyadan hemen aç; oturum ve bulut verisi arkadan doğrulanır
+  const authHint=readAuthHint();
+  if(authHint&&Array.isArray(DB.teachers)&&DB.teachers.length){
+    CURRENT_ROLE=authHint;
+    startApp();
+  }
+  // Firebase yanıt vermezse açılış ekranı sonsuza dek kalmasın
+  setTimeout(()=>{ if(!APP_STARTED) endAuthPending(); },10000);
   if(initFirebase()) FIREBASE_AUTH.onAuthStateChanged(handleAuthUser);
   else if(canUseLocalAuthFallback()&&readSession()) startApp();
   else if(!canUseLocalAuthFallback()) showLoginSystemMessage('Firebase bağlantısı kurulamadı. Lütfen internet bağlantısını ve Firebase ayarlarını kontrol edin.');

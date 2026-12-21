@@ -13,6 +13,26 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://ogretmen-bilgi-sistemi-8afa7-default-rtdb.europe-west1.firebasedatabase.app" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
+<script>
+/* Bu cihazda daha önce giriş yapıldıysa (obsAuthHint) giriş formu hiç gösterilmez;
+   oturum doğrulanana kadar açılış ekranı görünür. Oturum yoksa form hemen gelir. */
+try{ if(localStorage.getItem('obsAuthHint')) document.documentElement.classList.add('auth-pending'); }catch(e){}
+</script>
+<style>
+#bootSplash{display:none;position:fixed;inset:0;z-index:2000;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#f6f8fb;color:#374151;font:600 .95rem system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#bootSplash .boot-logo{width:64px;height:64px;border:2px solid #111827;border-radius:12px;background:#fff;box-shadow:3px 3px 0 #111827;display:flex;align-items:center;justify-content:center}
+#bootSplash .boot-logo img{width:40px;height:40px;border-radius:8px}
+#bootSplash .boot-dots{display:flex;gap:6px}
+#bootSplash .boot-dots i{width:8px;height:8px;border-radius:50%;background:#1a56db;animation:bootDot 1s infinite ease-in-out}
+#bootSplash .boot-dots i:nth-child(2){animation-delay:.15s}
+#bootSplash .boot-dots i:nth-child(3){animation-delay:.3s}
+@keyframes bootDot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+html.auth-pending #loginScreen{display:none!important}
+html.auth-pending #bootSplash{display:flex}
+</style>
 <title>Öğretmen Bilgi Sistemi</title>
 <script src="./version.js"></script>
 <script>
@@ -35,6 +55,9 @@ window.writeVersionedScripts = function(paths) {
 <script>window.writeVersionedStyles(['./teacher-style.css','./teacher-theme.css']);</script>
 </head>
 <body class="layout-fixed sidebar-expand-lg sidebar-mini obs-mobile-mode">
+
+<!-- ── AÇILIŞ EKRANI (oturum doğrulanırken; giriş formu yerine) ── -->
+<div id="bootSplash" aria-hidden="true"><div class="boot-logo"><img src="./icon.png" alt=""></div><span>Öğretmen Bilgi Sistemi</span><div class="boot-dots"><i></i><i></i><i></i></div></div>
 
 <!-- ── GİRİŞ EKRANI ── -->
 <div id="loginScreen">
@@ -364,15 +387,8 @@ window.writeVersionedScripts = function(paths) {
         <div class="row g-3">
           <div class="col-md-6"><label class="form-label">Adı</label><input id="tFirstName" class="form-control" placeholder="Ad"></div>
           <div class="col-md-6"><label class="form-label">Soyadı</label><input id="tLastName" class="form-control" placeholder="Soyad"></div>
-          <div class="col-md-4">
-            <label class="form-label">T.C. Kimlik No</label>
-            <div class="input-group">
-              <input id="tIdentityNo" type="password" class="form-control" placeholder="11 haneli TC" autocomplete="off">
-              <button type="button" class="btn btn-outline-secondary tc-eye-button" onclick="toggleTcVisibility(this)" tabindex="-1"><i class="fas fa-eye"></i></button>
-            </div>
-          </div>
-          <div class="col-md-4"><label class="form-label">Branşı</label><input id="tBranch" class="form-control" placeholder="Branş"></div>
-          <div class="col-md-4"><label class="form-label">Rolü</label><input id="tRole" class="form-control" list="tRoleOptions" placeholder="Öğretmen"><datalist id="tRoleOptions"><option value="Müdür"><option value="Müdür Başyardımcısı"><option value="Müdür Yardımcısı"><option value="Öğretmen"><option value="PDR"></datalist></div>
+          <div class="col-md-6"><label class="form-label">Branşı</label><input id="tBranch" class="form-control" placeholder="Branş"></div>
+          <div class="col-md-6"><label class="form-label">Rolü</label><input id="tRole" class="form-control" list="tRoleOptions" placeholder="Öğretmen"><datalist id="tRoleOptions"><option value="Müdür"><option value="Müdür Başyardımcısı"><option value="Müdür Yardımcısı"><option value="Öğretmen"><option value="PDR"></datalist></div>
           <div class="col-md-4"><label class="form-label">Sınıfı (Sınıf Öğretmeni)</label><input id="tClassAdvisor" class="form-control" placeholder="Örn: 9A"></div>
           <div class="col-md-4"><label class="form-label">Kulüp</label><input id="tClub" class="form-control"></div>
           <div class="col-md-4"><label class="form-label">Proje</label><input id="tProject" class="form-control"></div>
@@ -549,7 +565,10 @@ window.writeVersionedScripts = function(paths) {
 <!-- ── JS KÜTÜPHANELER ── -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"></script>
 <!-- adminlte.min.js kaldırıldı (Madde 17) — sidebar toggle teacher-ui.js:initSidebarToggle() içinde -->
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+/* XLSX büyük bir kütüphane ve yalnızca Excel işlemlerinde gerekir: açılışı geciktirmesin diye sayfa yüklendikten sonra çekilir */
+window.addEventListener('load',function(){ var x=document.createElement('script'); x.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; x.async=true; document.head.appendChild(x); });
+</script>
 <script>
 if(!window.bootstrap||!window.bootstrap.Modal){
   class LocalModal{

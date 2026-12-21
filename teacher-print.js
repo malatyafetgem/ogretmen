@@ -393,9 +393,7 @@ function prepareProfileInfoCardsForPrint(root) {
 
   root.querySelectorAll('.profile-info').forEach(info => {
     const valueEl = info.querySelector('strong');
-    const rawValue = valueEl?.classList.contains('tc-field')
-      ? (valueEl.getAttribute('data-tc') || valueEl.textContent)
-      : valueEl?.textContent;
+    const rawValue = valueEl?.textContent;
     if (isEmptyProfilePrintValue(rawValue)) {
       const wrapper = info.closest('[class*="col-"]') || info;
       wrapper.classList.add('print-hidden');
@@ -766,9 +764,8 @@ details.content-disclosure[data-section-key*="-duty"] { display:none!important; 
   break-after:auto!important;
   page-break-after:auto!important;
 }
-.print-only,.tc-print-full { display:block!important; }
-.screen-only,.tc-screen-mask { display:none!important; }
-.tc-print-col { display:table-cell!important; }
+.print-only { display:block!important; }
+.screen-only { display:none!important; }
 button:not(.print-keep) { display:none!important; }
 .slot-span-note { display:none!important; }
 .print-meta { font-size:7.5pt; color:#64748b; text-align:right; margin-bottom:3mm; }
@@ -1366,7 +1363,7 @@ function buildTeacherListPrintCss(type, root, opts) {
   return `
 /* ════════════════════════════════════════
    ÖĞRETMEN LİSTESİ (teacher-list-print) — yatay A4
-   Sütunlar: #(1) Ad(2) TC(3) Branş(4) Sınıf(5) Nöbet(6) Ders(7) Görev(8)
+   Sütunlar: #(1) Ad(2) Branş(3) Sınıf(4) Nöbet(5) Ders(6) Görev(7)
    ════════════════════════════════════════ */
 .teacher-list-print { font-size:var(--pt-fs-base); }
 .teacher-list-print .card { border:0; break-inside:auto; page-break-inside:auto; }
@@ -1377,25 +1374,18 @@ function buildTeacherListPrintCss(type, root, opts) {
 .teacher-list-print .card-title { font-size:11pt; font-weight:900; letter-spacing:-.01em; color:#0f172a; }
 .teacher-list-print .table-responsive { overflow:visible!important; }
 /* Sabit genişlikler: landscape A4 ≈ 277mm kullanılabilir
-   Sütunlar: #(1) Ad(2) TC(3) Branş(4) Sınıf(5) Nöbet(6) Ders(7) Görev(8) */
-.teacher-list-print .table th:nth-child(1), .teacher-list-print .table td:nth-child(1) { width:7mm;  text-align:center; }
-.teacher-list-print .table th:nth-child(2), .teacher-list-print .table td:nth-child(2) { width:52mm; }
-.teacher-list-print .table th:nth-child(3), .teacher-list-print .table td:nth-child(3) { width:30mm; }
-.teacher-list-print .table th:nth-child(4), .teacher-list-print .table td:nth-child(4) { width:40mm; }
-.teacher-list-print .table th:nth-child(5), .teacher-list-print .table td:nth-child(5) { width:22mm; text-align:center; }
-.teacher-list-print .table th:nth-child(6), .teacher-list-print .table td:nth-child(6) { width:45mm; }
-.teacher-list-print .table th:nth-child(7), .teacher-list-print .table td:nth-child(7) { width:14mm; text-align:center; }
-.teacher-list-print .table th:nth-child(8), .teacher-list-print .table td:nth-child(8) { width:14mm; text-align:center; }
-/* TC kimlik sütunu her zaman görünür */
-.teacher-list-print .table .tc-print-col { display:table-cell!important; }
-/* Ad Soyad hücresinde TC küçük satırda */
-.teacher-list-print .table td:nth-child(2) small { display:block; font-size:6.5pt; color:#64748b; margin-top:0.5mm; }
-.teacher-list-print .table .tc-screen-mask { display:none!important; }
-.teacher-list-print .table .tc-print-full  { display:block!important; font-size:6.5pt; color:#64748b; }
+   Sütunlar: #(1) Ad(2) Branş(3) Sınıf(4) Nöbet(5) Ders(6) Görev(7) */
+.teacher-list-print .table th:nth-child(1), .teacher-list-print .table td:nth-child(1) { width:7mm; text-align:center; }
+.teacher-list-print .table th:nth-child(2), .teacher-list-print .table td:nth-child(2) { width:70mm; }
+.teacher-list-print .table th:nth-child(3), .teacher-list-print .table td:nth-child(3) { width:55mm; }
+.teacher-list-print .table th:nth-child(4), .teacher-list-print .table td:nth-child(4) { width:28mm; text-align:center; }
+.teacher-list-print .table th:nth-child(5), .teacher-list-print .table td:nth-child(5) { width:60mm; }
+.teacher-list-print .table th:nth-child(6), .teacher-list-print .table td:nth-child(6) { width:18mm; text-align:center; }
+.teacher-list-print .table th:nth-child(7), .teacher-list-print .table td:nth-child(7) { width:18mm; text-align:center; }
 /* Zebra */
 .teacher-list-print .table tbody tr:nth-child(odd) td { background:#ffffff!important; }
 
-/* Mobil baskı: #(1) Ad(2) TC(3) Branş(4) Sınıf(5) Nöbet(6) Ders(7) Görev(8) */
+/* Mobil baskı: #(1) Ad(2) Branş(3) Sınıf(4) Nöbet(5) Ders(6) Görev(7) */
 .teacher-list-print.mobile-print .table {
   table-layout:fixed; font-size:var(--pt-fs-xs); width:100%;
 }
@@ -1406,19 +1396,17 @@ function buildTeacherListPrintCss(type, root, opts) {
 .teacher-list-print.mobile-print .table th:nth-child(1),
 .teacher-list-print.mobile-print .table td:nth-child(1) { width:5mm; }
 .teacher-list-print.mobile-print .table th:nth-child(2),
-.teacher-list-print.mobile-print .table td:nth-child(2) { width:27mm; }
+.teacher-list-print.mobile-print .table td:nth-child(2) { width:33mm; }
 .teacher-list-print.mobile-print .table th:nth-child(3),
-.teacher-list-print.mobile-print .table td:nth-child(3) { width:22mm; }
+.teacher-list-print.mobile-print .table td:nth-child(3) { width:30mm; }
 .teacher-list-print.mobile-print .table th:nth-child(4),
-.teacher-list-print.mobile-print .table td:nth-child(4) { width:26mm; }
+.teacher-list-print.mobile-print .table td:nth-child(4) { width:18mm; }
 .teacher-list-print.mobile-print .table th:nth-child(5),
-.teacher-list-print.mobile-print .table td:nth-child(5) { width:14mm; }
+.teacher-list-print.mobile-print .table td:nth-child(5) { width:34mm; }
 .teacher-list-print.mobile-print .table th:nth-child(6),
-.teacher-list-print.mobile-print .table td:nth-child(6) { width:30mm; }
+.teacher-list-print.mobile-print .table td:nth-child(6) { width:10mm; }
 .teacher-list-print.mobile-print .table th:nth-child(7),
-.teacher-list-print.mobile-print .table td:nth-child(7) { width:9mm; }
-.teacher-list-print.mobile-print .table th:nth-child(8),
-.teacher-list-print.mobile-print .table td:nth-child(8) { width:9mm; }
+.teacher-list-print.mobile-print .table td:nth-child(7) { width:10mm; }
 `;
 }
 
@@ -1472,9 +1460,6 @@ function buildProfilePrintCss(type, root, opts) {
 }
 .profile-print .prog-table thead { display:table-header-group; }
 .profile-print .section-body-actions { display:none!important; }
-.profile-print .btn-tc-reveal   { display:none!important; }
-.profile-print .tc-field::before { content:attr(data-tc); font-size:9pt; font-weight:700; display:block; }
-.profile-print .tc-display      { display:none!important; }
 .profile-print .free-slot-grid  { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2mm; }
 .profile-print .free-day {
   border:var(--pt-border); border-radius:4px; background:#f8fafc!important;

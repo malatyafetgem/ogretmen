@@ -25,6 +25,9 @@ function renderSettings(){
       </div>
     </section>
     <section class="settings-group">
+      ${mkCard(disclosureSection({key:'settings-teacher-numbers',title:'Öğretmen Numaraları',icon:'fas fa-hashtag',meta:`${DB.teachers.length} öğretmen`,content:buildTeacherNumberSettings(),open:false}))}
+    </section>
+    <section class="settings-group">
       ${mkCard(disclosureSection({key:'settings-duty',title:'Nöbet Düzeni',icon:'fas fa-clipboard-check',meta:`${DB.teachers.filter(t=>t.dutyDay&&t.dutyPlace).length} nöbet`,content:buildDutySettings(),open:false}))}
     </section>
     <section class="settings-group">
@@ -42,6 +45,65 @@ function renderSettings(){
   setTimeout(()=>{ if(typeof updateClassProgramConflictWarnings==='function') updateClassProgramConflictWarnings(); },0);
 }
 
+/* ── Öğretmen Numaraları ─────────────────────────────────────
+   Excel ile öğretmen / ders programı / görev aktarırken anahtar olarak kullanılır.
+   Pozitif tamsayı ve benzersizdir; başka hiçbir ekranda gösterilmez.
+   Numara değişince öğretmenin ders ve görev kayıtları yeni numaraya taşınır. */
+function buildTeacherNumberSettings(){
+  const list=DB.teachers.slice().sort((a,b)=>teacherNoValue(a.no)-teacherNoValue(b.no)||teacherCompare(a,b));
+  const rows=list.map(t=>`<tr data-teacher-id="${escapeHtml(t.id)}"><td class="teacher-no-cell"><input type="number" min="1" step="1" inputmode="numeric" class="form-control form-control-sm teacher-no-input" value="${escapeHtml(String(t.no||''))}" aria-label="${escapeHtml(teacherName(t))} numarası"></td><td><strong>${escapeHtml(teacherName(t))}</strong></td><td>${escapeHtml(t.branch||'')}</td></tr>`).join('');
+  return `<p class="text-muted small">Excel ile öğretmen, ders programı veya görev aktarırken <strong>Öğretmen No</strong> sütunu kullanılır. Numara pozitif tam sayı olmalı ve her öğretmende farklı olmalıdır. Yeni eklenen öğretmene sıradaki numara verilir. Bir numarayı değiştirirseniz o öğretmenin ders ve görev kayıtları otomatik yeni numaraya taşınır; ancak daha önce hazırladığınız Excel dosyalarındaki numaraları da güncellemeniz gerekir.</p>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      <button class="btn btn-primary btn-sm" onclick="saveTeacherNumbers()"><i class="fas fa-floppy-disk me-1"></i>Numaraları Kaydet</button>
+      <button class="btn btn-outline-success btn-sm" onclick="downloadTeacherNumbers()"><i class="fas fa-file-excel me-1"></i>Excel İndir</button>
+    </div>
+    ${rows?`<div class="table-responsive"><table class="table table-sm table-hover mb-0 teacher-no-table"><thead><tr><th style="width:120px">No</th><th>Ad Soyad</th><th>Branş</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState('Kayıtlı öğretmen yok.')}`;
+}
+
+function saveTeacherNumbers(){
+  if(!requireSettingsAdmin()) return;
+  const next=new Map(), seen=new Map();
+  const rows=[...document.querySelectorAll('.teacher-no-table tbody tr[data-teacher-id]')];
+  for(const row of rows){
+    const id=row.dataset.teacherId, teacher=teacherById(id);
+    if(!teacher) continue;
+    const input=row.querySelector('.teacher-no-input');
+    const no=teacherNoValue(input?.value);
+    if(!no){ showToast(`${teacherName(teacher)}: numara pozitif tam sayı olmalı.`,'warning',5000); input?.focus(); return; }
+    if(seen.has(no)){ showToast(`${no} numarası iki öğretmende var (${teacherName(teacher)}, ${seen.get(no)}).`,'warning',6000); input?.focus(); return; }
+    seen.set(no,teacherName(teacher));
+    next.set(id,no);
+  }
+  // Tüm değişiklikler tek geçişte uygulanır (numara takasında kayıtlar karışmaz)
+  const idMap=new Map();
+  next.forEach((no,id)=>{ const newId=teacherIdForNo(no); if(newId!==id) idMap.set(id,newId); });
+  let changed=0;
+  DB.teachers.forEach(t=>{
+    const no=next.get(t.id);
+    if(!no) return;
+    if(teacherNoValue(t.no)!==no) changed++;
+    t.no=no;
+  });
+  DB.teachers.forEach(t=>{ if(idMap.has(t.id)) t.id=idMap.get(t.id); });
+  DB.schedules.forEach(s=>{ if(idMap.has(s.teacherId)) s.teacherId=idMap.get(s.teacherId); });
+  (DB.tasks||[]).forEach(task=>{ if(idMap.has(task.teacherId)) task.teacherId=idMap.get(task.teacherId); });
+  if(typeof selectedTeacherId!=='undefined'&&idMap.has(selectedTeacherId)) selectedTeacherId=idMap.get(selectedTeacherId);
+  if(!changed){ showToast('Numaralarda değişiklik yok.','info'); return; }
+  saveDB();
+  renderAll();
+  showToast(`${changed} öğretmenin numarası güncellendi.`,'success');
+}
+
+function downloadTeacherNumbers(){
+  if(!window.XLSX){ showToast('Excel dosyası üretmek için XLSX kütüphanesi gerekir.','warning'); return; }
+  const list=DB.teachers.slice().sort((a,b)=>teacherNoValue(a.no)-teacherNoValue(b.no)||teacherCompare(a,b));
+  const ws=XLSX.utils.aoa_to_sheet([['Öğretmen No','Adı','Soyadı','Branş'],...list.map(t=>{ const p=teacherNameParts(t); return [teacherNoValue(t.no),p.first,p.last,t.branch||'']; })]);
+  ws['!cols']=[{wch:12},{wch:18},{wch:18},{wch:22}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Öğretmen Numaraları');
+  XLSX.writeFile(wb,'ogretmen-numaralari.xlsx');
+}
+
 function requireSettingsAdmin(){
   return typeof requireAdminAction==='function'
     ? requireAdminAction('Ayarlar ve veri işlemleri için admin yetkisi gerekir.')
@@ -52,17 +114,17 @@ function buildImportSettings(){
   return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title">Excel / CSV İçe Aktar</h3></div><div class="card-body">
     <div class="import-block">
       <h4>Öğretmen Bilgileri</h4>
-      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sizi sütun eşleştirme adımlarından geçirecek. T.C. Kimlik No esas alınır: mevcut kayıtlar güncellenir, yeni kayıtlar eklenir.</p>
+      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sizi sütun eşleştirme adımlarından geçirecek. Öğretmen No sütunu doluysa o numaralı öğretmen güncellenir; boşsa yeni öğretmen eklenir ve sıradaki numarayı alır.</p>
       <input type="file" class="form-control" accept=".xlsx,.xls,.csv" onchange="importTeacherFile(event)">
     </div>
     <div class="import-block">
       <h4>Ders Programı</h4>
-      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sütunları eşleştirmenizi sağlar. T.C. Kimlik No zorunludur.</p>
+      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sütunları eşleştirmenizi sağlar. Öğretmen No zorunludur (numaralar aşağıdaki Öğretmen Numaraları bölümünde).</p>
       <input type="file" class="form-control" accept=".xlsx,.xls,.csv" onchange="importScheduleFileWizard(event)">
     </div>
     <div class="import-block">
       <h4>Görev Aktar</h4>
-      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sütunları eşleştirmenizi sağlar. T.C. Kimlik No esas alınır, mevcut öğretmenlerle eşleştirilir.</p>
+      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sütunları eşleştirmenizi sağlar. Öğretmen No esas alınır, mevcut öğretmenlerle eşleştirilir.</p>
       <input type="file" class="form-control" accept=".xlsx,.xls,.csv" onchange="importTaskFileWizard(event)">
     </div>
   </div></div>`;
@@ -563,7 +625,7 @@ function _tiColOpts(selected='', allowEmpty=false){
 let _tiStep1Saved = {};
 function _tiSaveStep1(){
   _tiStep1Saved = {
-    tc:     getEl('tiColTc')?.value     || '',
+    no:     getEl('tiColNo')?.value     || '',
     first:  getEl('tiColFirst')?.value  || '',
     last:   getEl('tiColLast')?.value   || '',
     branch: getEl('tiColBranch')?.value || '',
@@ -594,9 +656,10 @@ function _tiRenderWizardStep(){
       <div class="ti-section">
         <div class="ti-section-head"><i class="fas fa-lock me-1"></i> Zorunlu Alanlar</div>
         <div class="ti-field-row">
-          <label class="ti-field-label">T.C. Kimlik No <span class="text-danger">*</span></label>
-          <select id="tiColTc" class="form-select form-select-sm">${_tiColOpts(s.tc||_tiGuess('T.C. KİMLİK NO'))}</select>
+          <label class="ti-field-label">Öğretmen No <span class="text-muted small">(isteğe bağlı)</span></label>
+          <select id="tiColNo" class="form-select form-select-sm">${_tiColOpts(s.no||_tiGuess('ÖĞRETMEN NO'), true)}</select>
         </div>
+        <p class="text-muted small mb-2">Numara doluysa o numaralı öğretmen güncellenir. Boşsa yeni öğretmen eklenir ve sıradaki numarayı alır.</p>
         <div class="ti-field-row">
           <label class="ti-field-label">Adı <span class="text-danger">*</span></label>
           <select id="tiColFirst" class="form-select form-select-sm">${_tiColOpts(s.first||_tiGuess('ADI'))}</select>
@@ -657,7 +720,6 @@ let _tiExtraRows = []; // { col, label } — adım 2 satırları bellekte
 function tiWizardNav(dir){
   if(_tiWizardStep === 0 && dir === 1){
     // Zorunlu alan kontrolü
-    if(!getEl('tiColTc')?.value)     { showToast('T.C. Kimlik No sütununu seçin.','warning'); return; }
     if(!getEl('tiColFirst')?.value)  { showToast('Adı sütununu seçin.','warning'); return; }
     if(!getEl('tiColLast')?.value)   { showToast('Soyadı sütununu seçin.','warning'); return; }
     if(!getEl('tiColBranch')?.value) { showToast('Branşı sütununu seçin.','warning'); return; }
@@ -699,7 +761,7 @@ function tiAddExtraRow(selectedCol='', typedLabel=''){
 function processTeacherImport(){
   _tiSaveExtraRows();
 
-  const colTc     = _tiStep1Saved.tc;
+  const colNo     = _tiStep1Saved.no;
   const colFirst  = _tiStep1Saved.first;
   const colLast   = _tiStep1Saved.last;
   const colBranch = _tiStep1Saved.branch;
@@ -712,31 +774,45 @@ function processTeacherImport(){
   });
 
   const toAdd = [], toUpdate = [], updateOldIds = [], errRows = [];
-  const tcSeen = new Set();
+  const noSeen = new Set(), nameSeen = new Set();
+  // Numarası verilmeyen yeni öğretmenler: dosyadaki ve sistemdeki en büyük numaradan sonraki sıra
+  let nextNo = nextTeacherNo() - 1;
+  if(colNo) _tiExcelData.forEach(row => { nextNo = Math.max(nextNo, teacherNoValue(row[colNo])); });
+  nextNo++;
 
   _tiExcelData.forEach((row, idx) => {
     const rowNum = idx + 2;
-    const rawTc    = String(row[colTc]     || '').replace(/\D+/g,'').trim();
+    const rawNo     = colNo ? String(row[colNo] || '').trim() : '';
     const firstName = String(row[colFirst] || '').trim();
     const lastName  = String(row[colLast]  || '').trim();
     const branch    = String(row[colBranch]|| '').trim();
 
-    if(!rawTc)               { errRows.push({rowNum, reason:'T.C. Kimlik No boş'}); return; }
-    if(rawTc.length !== 11)  { errRows.push({rowNum, reason:`T.C. geçersiz (${rawTc.length} hane)`}); return; }
     if(!firstName)           { errRows.push({rowNum, reason:'Adı boş'}); return; }
     if(!lastName)            { errRows.push({rowNum, reason:'Soyadı boş'}); return; }
     if(!branch)              { errRows.push({rowNum, reason:'Branşı boş'}); return; }
-    if(tcSeen.has(rawTc))    { errRows.push({rowNum, reason:'Aynı T.C. iki kez'}); return; }
-    tcSeen.add(rawTc);
 
-    const hashed   = tcHash(rawTc);
-    const existing = DB.teachers.find(t => t.id === hashed || String(t._tcRaw||'') === rawTc);
+    let no = 0;
+    if(rawNo){
+      no = teacherNoValue(rawNo);
+      if(!no)                { errRows.push({rowNum, reason:`Öğretmen No geçersiz (${rawNo}) — pozitif tam sayı olmalı`}); return; }
+      if(noSeen.has(no))     { errRows.push({rowNum, reason:'Aynı Öğretmen No iki kez'}); return; }
+      noSeen.add(no);
+    }
+    const existing = no ? teacherByNo(no) : null;
+    if(!no){
+      // Numarasız satır = yeni öğretmen. Aynı adlı kayıt varsa mükerrer eklemeyi önle.
+      const nameKey = plainKey(`${firstName} ${lastName}`);
+      if(nameSeen.has(nameKey)) { errRows.push({rowNum, reason:'Aynı ad soyad dosyada iki kez (numara yazın)'}); return; }
+      if(DB.teachers.some(t => plainKey(teacherName(t)) === nameKey)) { errRows.push({rowNum, reason:'Bu adlı öğretmen zaten kayıtlı — güncellemek için Öğretmen No yazın'}); return; }
+      nameSeen.add(nameKey);
+      no = nextNo++;
+    }
 
     const rec = {
       classAdvisor:'', club:'', project:'',
       freeDay:'', dutyDay:'', dutyPlace:'', scheduleNote:'',
       ...(existing || {}),
-      id: hashed, _tcRaw: rawTc, firstName, lastName,
+      id: existing ? existing.id : teacherIdForNo(no), no, firstName, lastName,
       branch: typeof normalizeBranchName === 'function' ? normalizeBranchName(branch) : branch,
       extraFields: { ...(existing?.extraFields || {}) },
     };
@@ -784,10 +860,10 @@ function processTeacherImport(){
         const val = m.fieldKey ? (t[m.fieldKey]||'') : (t.extraFields?.[m.label]||'');
         return `<td>${escapeHtml(String(val))}</td>`;
       }).join('');
-      return `<tr><td>${badge}</td><td>${escapeHtml(t.firstName)} ${escapeHtml(t.lastName)}</td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.role||'Öğretmen')}</td>${extras}</tr>`;
+      return `<tr><td>${badge}</td><td>${escapeHtml(String(t.no))}</td><td>${escapeHtml(t.firstName)} ${escapeHtml(t.lastName)}</td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.role||'Öğretmen')}</td>${extras}</tr>`;
     }).join('');
     html += `<div class="table-responsive mt-3"><table class="table table-sm table-hover mb-0">
-      <thead><tr><th>Durum</th><th>Ad Soyad</th><th>Branş</th><th>Rolü</th>${extraHeads}</tr></thead>
+      <thead><tr><th>Durum</th><th>No</th><th>Ad Soyad</th><th>Branş</th><th>Rolü</th>${extraHeads}</tr></thead>
       <tbody>${rows}</tbody>
     </table></div>`;
     if(toAdd.length + toUpdate.length > 10)
@@ -819,7 +895,7 @@ function confirmTeacherImport(){
       (DB.tasks||[]).forEach(task=>{ if(task.teacherId===oldId) task.teacherId=rec.id; });
       if(typeof selectedTeacherId!=='undefined'&&selectedTeacherId===oldId) selectedTeacherId=rec.id;
     }
-    const idx = DB.teachers.findIndex(t => t.id === oldId || t.id === rec.id || String(t._tcRaw||'') === rec._tcRaw);
+    const idx = DB.teachers.findIndex(t => t.id === oldId || t.id === rec.id);
     if(idx >= 0) DB.teachers[idx] = rec;
     else DB.teachers.push(rec);
   });
@@ -854,7 +930,7 @@ function downloadScheduleTemplate(){
     'SINIF':'9A',
     'GÜN':'Pazartesi',
     'DERS SAATİ':1,
-    'ÖĞRETMEN T.C.':'',
+    'ÖĞRETMEN NO':'',
     'ÖĞRETMEN':'Öğretmen Adı SOYADI',
     'DERS':'Matematik',
     'BAŞLANGIÇ':'08:15',
@@ -911,7 +987,7 @@ function parseScheduleRows(rows){
     const rawDay=get('GÜN','Gün');
     const day=schoolDays().find(d=>plainKey(d)===plainKey(rawDay))||'';
     const hour=Number(get('DERS SAATİ','Ders Saati','Saat'));
-    const teacher=teacherByImportValue(get('ÖĞRETMEN T.C.','Öğretmen TC','T.C. Kimlik No'),get('ÖĞRETMEN','Öğretmen'));
+    const teacher=teacherByNo(get('ÖĞRETMEN NO','Öğretmen No','NO'));
     const rawSubject=get('DERS','Ders');
     const subject=rawSubject?normalizeSubjectName(rawSubject, teacher?.id||''):'';
     const start=get('BAŞLANGIÇ','Başlangıç');
@@ -920,7 +996,7 @@ function parseScheduleRows(rows){
     if(!className) errors.push(`${line}. satır: sınıf boş.`);
     if(!day) errors.push(`${line}. satır: gün tanınmadı (${rawDay||'boş'}).`);
     if(!Number.isFinite(hour)||hour<=0) errors.push(`${line}. satır: ders saati geçersiz.`);
-    if(!teacher) errors.push(`${line}. satır: öğretmen bulunamadı.`);
+    if(!teacher) errors.push(`${line}. satır: Öğretmen No bulunamadı veya geçersiz.`);
     if(!subject) errors.push(`${line}. satır: ders boş.`);
     if((start&&!end)||(!start&&end)) errors.push(`${line}. satır: başlangıç ve bitiş birlikte girilmeli.`);
     if(start&&end&&timeToMinutes(start)>=timeToMinutes(end)) errors.push(`${line}. satır: bitiş saati başlangıçtan sonra olmalı.`);
@@ -1004,11 +1080,11 @@ function exportToExcel(){
   const wb=XLSX.utils.book_new();
 
   // ── 1. Sayfa: Öğretmen Bilgileri ──
-  const teacherHeaders=['Ad','Soyad','T.C. Kimlik No','Branş','Rol','Sınıf Öğretmenliği','Kulüp','Proje','Nöbet Günü','Nöbet Yeri','Boş Gün','Program Notu','Verdiği Dersler'];
+  const teacherHeaders=['Ad','Soyad','Öğretmen No','Branş','Rol','Sınıf Öğretmenliği','Kulüp','Proje','Nöbet Günü','Nöbet Yeri','Boş Gün','Program Notu','Verdiği Dersler'];
   const teacherRows=sortedTeachers().map(t=>[
     t.firstName||'',
     t.lastName||'',
-    t._tcRaw||'',
+    t.no||'',
     t.branch||'',
     t.role||'',
     t.classAdvisor||'',
@@ -1025,7 +1101,7 @@ function exportToExcel(){
   XLSX.utils.book_append_sheet(wb,wsTeachers,'Öğretmenler');
 
   // ── 2. Sayfa: Ders Programı ──
-  const schedHeaders=['Ad Soyad','T.C. Kimlik No','Branş','Gün','Ders Saati','Başlangıç','Bitiş','Sınıf','Ders','Not'];
+  const schedHeaders=['Ad Soyad','Öğretmen No','Branş','Gün','Ders Saati','Başlangıç','Bitiş','Sınıf','Ders','Not'];
   const schedRows=[];
   const sortedSchedules=[...DB.schedules].sort((a,b)=>{
     const ta=teacherById(a.teacherId), tb=teacherById(b.teacherId);
@@ -1040,7 +1116,7 @@ function exportToExcel(){
     const lt=lessonTimeByHour(s.hour);
     schedRows.push([
       t?teacherName(t):'',
-      t?._tcRaw||'',
+      t?.no||'',
       t?.branch||'',
       s.day||'',
       s.hour!=null?Number(s.hour):'',
@@ -1056,7 +1132,7 @@ function exportToExcel(){
   XLSX.utils.book_append_sheet(wb,wsSchedule,'Ders Programı');
 
   // ── 3. Sayfa: Görevler ──
-  const taskHeaders=['Ad Soyad','T.C. Kimlik No','Branş','Görev Türü','Görev Başlığı','Açıklama','Detay','Başlangıç','Bitiş'];
+  const taskHeaders=['Ad Soyad','Öğretmen No','Branş','Görev Türü','Görev Başlığı','Açıklama','Detay','Başlangıç','Bitiş'];
   const taskRows=[...DB.tasks].sort((a,b)=>{
     const ta=teacherById(a.teacherId), tb=teacherById(b.teacherId);
     return teacherName(ta).localeCompare(teacherName(tb),'tr');
@@ -1064,7 +1140,7 @@ function exportToExcel(){
     const t=teacherById(task.teacherId);
     return [
       t?teacherName(t):'',
-      t?._tcRaw||'',
+      t?.no||'',
       t?.branch||'',
       task.kind||'',
       task.title||'',
@@ -1194,16 +1270,8 @@ function _siRenderWizardStep(){
     stepHtml = `<div class="ti-section">
       <div class="ti-section-head"><i class="fas fa-lock me-1"></i> Zorunlu Alanlar</div>
       <div class="ti-field-row">
-        <label class="ti-field-label">T.C. Kimlik No <span class="text-danger">*</span></label>
-        <select id="siColTc" class="form-select form-select-sm">${_siColOpts(s.tc||_siGuess('T.C. KİMLİK NO'))}</select>
-      </div>
-      <div class="ti-field-row">
-        <label class="ti-field-label">Adı <span class="text-muted small">(yedek)</span></label>
-        <select id="siColFirst" class="form-select form-select-sm">${_siColOpts(s.first||_siGuess('ADI'), true)}</select>
-      </div>
-      <div class="ti-field-row">
-        <label class="ti-field-label">Soyadı <span class="text-muted small">(yedek)</span></label>
-        <select id="siColLast" class="form-select form-select-sm">${_siColOpts(s.last||_siGuess('SOYADI'), true)}</select>
+        <label class="ti-field-label">Öğretmen No <span class="text-danger">*</span></label>
+        <select id="siColNo" class="form-select form-select-sm">${_siColOpts(s.no||_siGuess('ÖĞRETMEN NO'))}</select>
       </div>
       <div class="ti-field-row">
         <label class="ti-field-label">Sınıf <span class="text-danger">*</span></label>
@@ -1270,15 +1338,13 @@ function _siRenderWizardStep(){
 
 function siWizardNav(dir){
   if(_siWizardStep === 0 && dir === 1){
-    if(!getEl('siColTc')?.value)      { showToast('T.C. Kimlik No sütununu seçin.','warning'); return; }
+    if(!getEl('siColNo')?.value)      { showToast('Öğretmen No sütununu seçin.','warning'); return; }
     if(!getEl('siColClass')?.value)   { showToast('Sınıf sütununu seçin.','warning'); return; }
     if(!getEl('siColDay')?.value)     { showToast('Gün sütununu seçin.','warning'); return; }
     if(!getEl('siColSubject')?.value) { showToast('Ders sütununu seçin.','warning'); return; }
     if(!getEl('siColHour')?.value)    { showToast('Ders Saati sütununu seçin.','warning'); return; }
     _siStep1Saved = {
-      tc:      getEl('siColTc')?.value      || '',
-      first:   getEl('siColFirst')?.value   || '',
-      last:    getEl('siColLast')?.value    || '',
+      no:      getEl('siColNo')?.value      || '',
       cls:     getEl('siColClass')?.value   || '',
       day:     getEl('siColDay')?.value     || '',
       subject: getEl('siColSubject')?.value || '',
@@ -1302,17 +1368,14 @@ function siWizardNav(dir){
 
 function processScheduleImport(){
   const mode = document.querySelector('input[name="siImportMode"]:checked')?.value || 'replace';
-  const { tc, first, last, cls, day, subject, hour } = _siStep1Saved;
+  const { no, cls, day, subject, hour } = _siStep1Saved;
   const { start, end, note } = _siStep2Saved;
 
   const items=[], errors=[], classes=new Map(), subjects=new Map(), lessonTimes=new Map();
-  const tcSeen = new Set();
 
   _siExcelData.forEach((row, idx) => {
     const line = idx + 2;
-    const rawTc    = String(row[tc]      || '').replace(/\D+/g,'').trim();
-    const firstName = first ? String(row[first]   || '').trim() : '';
-    const lastName  = last  ? String(row[last]    || '').trim() : '';
+    const rawNo     = String(row[no]     || '').trim();
     const rawClass  = String(row[cls]    || '').trim();
     const rawDay    = String(row[day]    || '').trim();
     const rawHour   = Number(row[hour]   || 0);
@@ -1321,11 +1384,12 @@ function processScheduleImport(){
     const rawEnd    = end   ? String(row[end]    || '').trim() : '';
     const rawNote   = note  ? String(row[note]   || '').trim() : '';
 
-    if(!rawTc)              { errors.push(`${line}. satır: T.C. Kimlik No boş.`); return; }
-    if(rawTc.length !== 11) { errors.push(`${line}. satır: T.C. geçersiz (${rawTc.length} hane).`); return; }
+    if(!rawNo)              { errors.push(`${line}. satır: Öğretmen No boş.`); return; }
+    const teacherNo = teacherNoValue(rawNo);
+    if(!teacherNo)          { errors.push(`${line}. satır: Öğretmen No geçersiz (${rawNo}).`); return; }
 
-    const teacher = teacherByImportValue(rawTc, `${firstName} ${lastName}`.trim());
-    if(!teacher)            { errors.push(`${line}. satır: T.C. ${rawTc} sistemde bulunamadı.`); return; }
+    const teacher = teacherByNo(teacherNo);
+    if(!teacher)            { errors.push(`${line}. satır: ${teacherNo} numaralı öğretmen sistemde bulunamadı.`); return; }
 
     const className = cleanClassName(rawClass);
     if(!className)          { errors.push(`${line}. satır: sınıf boş.`); return; }
@@ -1523,7 +1587,7 @@ function _taskIColOpts(selected = '', allowEmpty = false) {
 
 function _taskISaveStep1() {
   _taskIStep1Saved = {
-    tc:    getEl('taskIColTc')?.value    || '',
+    no:    getEl('taskIColNo')?.value    || '',
     kind:  getEl('taskIColKind')?.value  || '',
     title: getEl('taskIColTitle')?.value || '',
   };
@@ -1545,10 +1609,10 @@ function _taskIRenderWizardStep() {
     stepHtml = `
       <div class="ti-section">
         <div class="ti-section-head"><i class="fas fa-lock me-1"></i> Zorunlu Alanlar</div>
-        <p class="text-muted small">T.C. Kimlik No ile öğretmen eşleştirilir — ad/soyada gerek yoktur.</p>
+        <p class="text-muted small">Öğretmen No ile öğretmen eşleştirilir (numaralar Ayarlar &gt; Öğretmen Numaraları bölümünde).</p>
         <div class="ti-field-row">
-          <label class="ti-field-label">T.C. Kimlik No <span class="text-danger">*</span></label>
-          <select id="taskIColTc" class="form-select form-select-sm">${_taskIColOpts(s.tc || _taskIGuess('T.C. KİMLİK NO'))}</select>
+          <label class="ti-field-label">Öğretmen No <span class="text-danger">*</span></label>
+          <select id="taskIColNo" class="form-select form-select-sm">${_taskIColOpts(s.no || _taskIGuess('ÖĞRETMEN NO'))}</select>
         </div>
         <div class="ti-field-row">
           <label class="ti-field-label">Görev Türü <span class="text-danger">*</span></label>
@@ -1604,7 +1668,7 @@ function _taskIRenderWizardStep() {
 
 function taskIWizardNav(dir) {
   if (_taskIWizardStep === 0 && dir === 1) {
-    if (!getEl('taskIColTc')?.value)    { showToast('T.C. Kimlik No sütununu seçin.', 'warning'); return; }
+    if (!getEl('taskIColNo')?.value)    { showToast('Öğretmen No sütununu seçin.', 'warning'); return; }
     if (!getEl('taskIColKind')?.value)  { showToast('Görev Türü sütununu seçin.', 'warning'); return; }
     if (!getEl('taskIColTitle')?.value) { showToast('Görev Tanımı sütununu seçin.', 'warning'); return; }
     _taskISaveStep1();
@@ -1622,7 +1686,7 @@ function taskIWizardNav(dir) {
 
 function processTaskImport() {
   // Adım 2 sütunlarını oku
-  const colTc      = _taskIStep1Saved.tc;
+  const colNo      = _taskIStep1Saved.no;
   const colKind    = _taskIStep1Saved.kind;
   const colTitle   = _taskIStep1Saved.title;
   const colDesc    = getEl('taskIColDesc')?.value    || '';
@@ -1632,23 +1696,22 @@ function processTaskImport() {
   const mode       = getEl('taskIMode')?.value       || 'append';
 
   const items = [], errors = [];
-  const tcSeen = new Set();
 
   _taskIExcelData.forEach((row, idx) => {
     const line = idx + 2;
-    const rawTc    = String(row[colTc]    || '').replace(/\D+/g, '').trim();
+    const rawNo    = String(row[colNo]    || '').trim();
     const rawKind  = String(row[colKind]  || '').trim();
     const rawTitle = String(row[colTitle] || '').trim();
 
-    if (!rawTc)              { errors.push(`${line}. satır: T.C. Kimlik No boş.`); return; }
-    if (rawTc.length !== 11) { errors.push(`${line}. satır: T.C. geçersiz (${rawTc.length} hane).`); return; }
+    if (!rawNo)              { errors.push(`${line}. satır: Öğretmen No boş.`); return; }
+    const teacherNo = teacherNoValue(rawNo);
+    if (!teacherNo)          { errors.push(`${line}. satır: Öğretmen No geçersiz (${rawNo}).`); return; }
     if (!rawKind)            { errors.push(`${line}. satır: Görev Türü boş.`); return; }
     if (!rawTitle)           { errors.push(`${line}. satır: Görev Tanımı boş.`); return; }
 
-    // Öğretmeni T.C. ile bul
-    const hashed   = (typeof tcHash === 'function') ? tcHash(rawTc) : rawTc;
-    const teacher  = DB.teachers.find(t => t.id === hashed || String(t._tcRaw || '') === rawTc);
-    if (!teacher) { errors.push(`${line}. satır: T.C. ${rawTc} sistemde bulunamadı.`); return; }
+    // Öğretmeni numarasıyla bul
+    const teacher  = teacherByNo(teacherNo);
+    if (!teacher) { errors.push(`${line}. satır: ${teacherNo} numaralı öğretmen sistemde bulunamadı.`); return; }
 
     // Tarih alanlarını normalize et (YYYY-MM-DD veya DD.MM.YYYY → YYYY-MM-DD)
     const parseDate = val => {
@@ -1755,7 +1818,7 @@ function backToTaskImportWizard() {
 function downloadTaskTemplate() {
   if (!window.XLSX) { showToast('Şablon üretmek için XLSX kütüphanesi gerekir.', 'warning'); return; }
   const example = [{
-    'T.C. KİMLİK NO': '',
+    'ÖĞRETMEN NO': '',
     'GÖREV TÜRÜ': 'Kulüp',
     'GÖREV TANIMI': 'Satranç Kulübü Danışmanlığı',
     'AÇIKLAMALAR': '',
