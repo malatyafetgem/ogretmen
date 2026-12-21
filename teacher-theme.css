@@ -2011,3 +2011,81 @@ body {
     transform: none !important;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════
+   ÜST MENÜ (masaüstü) — marka | menü düğmeleri | sürüm + çıkış
+   Tüm öğeler 44px yükseklikte, 2px ink çerçeve, brutal gölge.
+   ═══════════════════════════════════════════════════════════ */
+@media screen and (min-width: 992px) {
+  .obs-topbar {
+    height: 72px;
+    min-height: 72px;
+    gap: 24px;
+    /* içerik kapsayıcısıyla aynı hizada (kaydırma çubuğundan etkilenmez) */
+    padding-left: max(16px, calc((100% - 1420px) / 2 + 16px)) !important;
+    padding-right: max(16px, calc((100% - 1420px) / 2 + 16px)) !important;
+  }
+
+  .obs-topbar .top-brand-inline { height: 44px; padding: 0; gap: 12px; }
+  .obs-topbar .top-brand-img { width: 36px; height: 36px; }
+  .obs-topbar .top-brand-title { font-size: 1.05rem; font-weight: 900; letter-spacing: -.03em; }
+
+  .obs-topbar .obs-topnav { gap: 10px; }
+
+  .obs-topbar .obs-tnav-link {
+    height: 44px;
+    min-height: 44px;
+    padding: 0 16px;
+    gap: 8px;
+    background: #fff;
+    border: var(--border-ink);
+    border-radius: var(--r);
+    box-shadow: var(--shadow-brutal-xs);
+    color: var(--c-ink);
+    font-size: .9rem;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    transition: transform .08s ease, box-shadow .08s ease, background-color .12s ease, color .12s ease;
+  }
+  .obs-topbar .obs-tnav-link i { font-size: .95rem; color: var(--c-ink-2); }
+  .obs-topbar .obs-tnav-link:hover {
+    background: #f3f4f6;
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 rgba(17, 24, 39, .95);
+  }
+  .obs-topbar .obs-tnav-link:active {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 rgba(17, 24, 39, .95);
+  }
+  .obs-topbar .obs-tnav-link.active {
+    background: var(--c-blue);
+    border-color: var(--c-ink);
+    color: #fff;
+    box-shadow: var(--shadow-brutal-xs);
+  }
+  .obs-topbar .obs-tnav-link.active i { color: #fff; }
+
+  /* Sağ taraf: sürüm + çıkış, menü düğmeleriyle aynı stil ve yükseklik */
+  .obs-topbar .version-pill,
+  .obs-topbar .top-action-link {
+    height: 44px;
+    min-height: 44px;
+    border: var(--border-ink);
+    border-radius: var(--r);
+    box-shadow: var(--shadow-brutal-xs) !important;
+    font-size: .88rem;
+    font-weight: 800;
+  }
+  .obs-topbar .version-pill { min-width: 62px; padding: 0 12px !important; }
+  .obs-topbar .top-action-link { width: 44px; padding: 0 !important; font-size: 1rem; }
+  .obs-topbar .top-action-link:hover { box-shadow: 3px 3px 0 rgba(17, 24, 39, .95) !important; }
+  .obs-topbar .top-action-link:active { box-shadow: 1px 1px 0 rgba(17, 24, 39, .95) !important; }
+}
+
+/* Dar masaüstü penceresinde menü sığsın diye yazı/boşluk azalt */
+@media screen and (min-width: 992px) and (max-width: 1180px) {
+  .obs-topbar { gap: 12px; }
+  .obs-topbar .obs-topnav { gap: 6px; }
+  .obs-topbar .obs-tnav-link { padding: 0 11px; gap: 6px; font-size: .84rem; }
+  .obs-topbar .top-brand-title { font-size: .95rem; }
+}

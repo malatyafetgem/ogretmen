@@ -81,7 +81,6 @@ function shouldWarnForLandscapePrint(type, orientation) {
   return [
     'teacher-sheet',
     'class-sheet',
-    'program-list',
     'entry-list',
     'teachers',
     'duty',
@@ -164,20 +163,22 @@ function resolvePrintOrientation(type, requested, root, sourceId) {
   // Öğretmen çarşafı: tek sayfaya en iyi sığan yön
   if (type === 'teacher-sheet' || type === 'class-sheet') return pickTeacherSheetOrientation(root);
 
+  // Öğretmen/Sınıf profili: günlük de haftalık da dikey A4; tek sayfaya sığdırma
+  // (buildFitToPageScript) gerekirse içeriği küçültür.
+  if (type === 'teacher-profile' || type === 'class-profile') return 'A4 portrait';
+
+  // Rapor > Öğretmen/Sınıf Programları: dikey A4; programlar alt alta dizilir,
+  // her program bölünmeden sayfaya sığar.
+  if (type === 'program-list') return 'A4 portrait';
+
   // type ile kesin karar
-  if (type === 'teacher-profile') {
-    const mode = (typeof currentProgramMode !== 'undefined') ? currentProgramMode : '';
-    if (mode !== 'day') return 'A4 landscape';
-  }
   if ([
     'teacher-sheet',
     'class-sheet',
-    'program-list',
     'entry-list',
     'teachers',
     'duty',
-    'tasks',
-    'class-profile'
+    'tasks'
   ].includes(type)) return 'A4 landscape';
 
   // DOM'da .schedule-sheet varsa çarşaf → landscape
@@ -1686,7 +1687,7 @@ function openPrintFrame(forceMobile) {
   // ── MASAÜSTÜ: gizli iframe ───────────────────────────────────
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;border:0;';
+  iframe.style.cssText = 'position:fixed;top:-9999px;left:-9999px;width:1200px;height:900px;border:0;';
   document.body.appendChild(iframe);
   return { type: 'iframe', ref: iframe };
 }
@@ -1805,6 +1806,38 @@ function printFrameAndCleanup(handle, printHtml, onAfterPrint) {
 
   try { iframe.addEventListener('load', fireIframePrint, { once: true }); } catch(e) {}
   setTimeout(fireIframePrint, 500); // load ateşlenmezse fallback
+}
+
+/**
+ * Öğretmen/Sınıf profil çıktısını tek A4 sayfaya sığdırır.
+ * Yazdırma belgesinin içinde çalışır: içerik sayfadan uzunsa, genişliği
+ * ayarlayarak ve CSS zoom uygulayarak (en fazla %30'a kadar) küçültür.
+ * @param {'A4 portrait'|'A4 landscape'} orientation
+ * @returns {string}
+ */
+function buildFitToPageScript(orientation) {
+  const land = orientation !== 'A4 portrait';
+  const wMm = land ? 277 : 190;       // @page margin:10mm → yazdırılabilir alan
+  const hMm = land ? 190 : 277;
+  return `<script>(function(){
+var PW=${wMm}*96/25.4, PH=(${hMm}-4)*96/25.4;
+function fit(){
+  var el=document.getElementById('printFit'); if(!el) return;
+  el.style.zoom=''; el.style.width=PW+'px';
+  if(el.offsetHeight<=PH) return;
+  var s=0.98;
+  for(;s>0.3;s-=0.02){
+    el.style.width=(PW/s)+'px';
+    if(el.offsetHeight*s<=PH) break;
+  }
+  if(s<0.3) s=0.3;
+  el.style.width=(PW/s)+'px';
+  el.style.zoom=s;
+}
+fit();
+window.addEventListener('load',fit);
+window.addEventListener('beforeprint',fit);
+})();</script>`;
 }
 
 /* ──────────────────────────────────────────────────────────────
@@ -1933,7 +1966,11 @@ function printDocument(options) {
     const printTitle = esc(meta.title || opts.title || 'Yazdır');
     const browserPrintTitle = opts.type === 'teacher-profile' ? '&#8203;' : printTitle;
 
-    const printHtml = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${browserPrintTitle}</title><style>${css}</style></head><body class="${bodyClass}">${headerHtml}${rootClone.outerHTML}</body></html>`;
+    const fitOnePage = (opts.type === 'teacher-profile' || opts.type === 'class-profile');
+    const bodyInner = fitOnePage
+      ? `<div id="printFit" style="display:flow-root">${headerHtml}${rootClone.outerHTML}</div>${buildFitToPageScript(orientation)}`
+      : `${headerHtml}${rootClone.outerHTML}`;
+    const printHtml = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${browserPrintTitle}</title><style>${css}</style></head><body class="${bodyClass}">${bodyInner}</body></html>`;
 
     const handle = openPrintFrame();
     if (!handle) {
