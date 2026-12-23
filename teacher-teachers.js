@@ -75,7 +75,6 @@ function renderDashboard(){
   const teachers=sortedTeachers();
   const eff=dashEffective();
   const day=eff.day, hour=eff.hour, live=eff.live;
-  const hourTime=hour?lessonTimeRange(hour):'';
   const slotLabel=hour?`${hour}. Ders`:'Ders saati dışında';
   const duty=day?teachers.filter(t=>t.dutyDay===day).length:0;
   const active=hour&&day?DB.schedules.filter(s=>s.day===day&&Number(s.hour)===hour).slice().sort((a,b)=>classCompare(a,b)||teacherCompare(teacherById(a.teacherId),teacherById(b.teacherId))):[];
@@ -90,14 +89,17 @@ function renderDashboard(){
     dashboardCard(eff.isLiveDay?'Bugün Boş Günü':'Boş Günü',schedulableFree,'fas fa-calendar-minus','primary',day||'Hafta sonu')
   ].join('');
 
-  // Başlıklar: gezinme düğmeleriyle birlikte
+  // Başlıklar: [ikon + başlık] [rozetler]   [‹ Bugün ›] — iki panel aynı düzende
+  const chip=(html,cls='')=>`<span class="dash-chip${cls?' '+cls:''}">${html}</span>`;
+  const timeObj=hour?lessonTimeByHour(hour):null;
+  const timeText=timeObj?.start&&timeObj?.end?`${timeObj.start} – ${timeObj.end}`:'';
   const dayTitle=eff.isLiveDay?'Bugün':escapeHtml(day);
-  const dayBadge=eff.isLiveDay?(day?`<span class="dash-badge">${escapeHtml(day)}</span>`:'<span class="dash-badge dash-badge-muted">Ders günü değil</span>'):'';
-  getEl('dashTodayHeader').innerHTML=`<h3 class="card-title"><i class="fas fa-calendar-day me-2"></i>${dayTitle}${dayBadge}</h3>${dashNavButtons('dashDayStep','dashDayNow','Bugün',eff.isLiveDay,['Önceki ders günü','Sonraki ders günü'])}`;
+  const dayChips=eff.isLiveDay?(day?chip(escapeHtml(day)):chip('Ders günü değil','dash-chip-muted')):'';
+  getEl('dashTodayHeader').innerHTML=`<h3 class="card-title dash-title"><span class="dash-title-main"><i class="fas fa-calendar-day"></i><span>${dayTitle}</span></span><span class="dash-chips">${dayChips}</span></h3>${dashNavButtons('dashDayStep','dashDayNow','Bugün',eff.isLiveDay,['Önceki ders günü','Sonraki ders günü'])}`;
   const hourTitle=hour?`${hour}. Ders`:'Şu anda';
-  const hourBadge=hour?(eff.isLiveDay&&eff.isLiveHour?'<span class="dash-badge dash-badge-live">Şimdi</span>':''):'<span class="dash-badge dash-badge-muted">Ders saati dışında</span>';
-  getEl('dashQuickHeader').innerHTML=`<h3 class="card-title"><i class="fas fa-chalkboard-user me-2"></i>${hourTitle}${hourBadge}${hourTime?`<small class="dash-time">${escapeHtml(hourTime)}</small>`:''}</h3>${dashNavButtons('dashHourStep','dashHourNow','Şimdi',eff.isLiveDay&&eff.isLiveHour,['Önceki ders saati','Sonraki ders saati'])}`;
-  getEl('dashFreeHeader').innerHTML=`<h3 class="card-title"><i class="fas fa-calendar-minus me-2"></i>Müsait Öğretmenler</h3><span class="dash-context">${day?escapeHtml(day):'—'}${hour?` · ${hour}. Ders`:''}</span>`;
+  const hourChips=hour?[timeText?chip(`<i class="far fa-clock"></i>${escapeHtml(timeText)}`):'',(eff.isLiveDay&&eff.isLiveHour)?chip('<span class="dash-live-dot"></span>Şimdi','dash-chip-live'):''].join(''):chip('Ders saati dışında','dash-chip-muted');
+  getEl('dashQuickHeader').innerHTML=`<h3 class="card-title dash-title"><span class="dash-title-main"><i class="fas fa-chalkboard-user"></i><span>${hourTitle}</span></span><span class="dash-chips">${hourChips}</span></h3>${dashNavButtons('dashHourStep','dashHourNow','Şimdi',eff.isLiveDay&&eff.isLiveHour,['Önceki ders saati','Sonraki ders saati'])}`;
+  getEl('dashFreeHeader').innerHTML=`<h3 class="card-title dash-title"><span class="dash-title-main"><i class="fas fa-calendar-minus"></i><span>Müsait Öğretmenler</span></span><span class="dash-chips">${day?chip(escapeHtml(day)):''}${hour?chip(`${hour}. Ders`):''}</span></h3>`;
 
   const rows=day?DB.teachers.filter(t=>t.dutyDay===day).sort(sortByDutyPlace).map(t=>`<tr><td>${teacherLink(t)}</td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.dutyPlace||'—')}</td></tr>`).join(''):'';
   getEl('todayPanel').innerHTML=!day
@@ -330,7 +332,7 @@ function openTeacherModal(id=''){
   // Verdiği Dersler: kayıtlı subjects varsa onlar, yoksa ders programındaki dersler, o da yoksa branş
   const scheduleSubjects=t?.id ? [...new Set(teacherLessons(t.id).map(s=>displaySubjectName(s.subject)))] : [];
   const subjects=t?.subjects?.length ? [...t.subjects] : (scheduleSubjects.length ? scheduleSubjects : (t?.branch ? [t.branch] : []));
-  renderTeacherSubjectsList(subjects);
+  renderTeacherSubjectsList(subjects,t?.id||'');
   renderTeacherModalTasks(t);
   bootstrap.Modal.getOrCreateInstance(getEl('teacherModal')).show();
 }
@@ -345,15 +347,46 @@ function renderTeacherModalTasks(t){
   box.innerHTML=`<div class="chip-wrap mb-2">${chips||'<span class="text-muted small">Görev kaydı yok.</span>'}</div><button type="button" class="btn btn-sm btn-outline-primary" onclick="addTaskFromTeacherModal('${escapeInlineJsString(t.id)}')"><i class="fas fa-plus me-1"></i>Görev Ekle</button><span class="text-muted small ms-2">Düzenlemek/silmek için öğretmen sayfasındaki Görevler bölümü.</span>`;
 }
 
-function renderTeacherSubjectsList(subjects){
+// Verdiği Dersler: programdaki dersler otomatik gelir ve kilitlidir (programdan çıkarılmadan kaldırılamaz);
+// diğer dersler (sistemdeki tüm dersler + katalog) seçilebilir
+function renderTeacherSubjectsList(subjects,teacherId=''){
   const list=getEl('tSubjectsList'); if(!list) return;
-  const all=subjectSettings().map(s=>s.name).sort((a,b)=>a.localeCompare(b,'tr'));
-  list.innerHTML=all.length
-    ? all.map(s=>{
-        const checked=subjects.some(sel=>plainKey(sel)===plainKey(s));
-        return `<label class="teacher-subject-check"><input type="checkbox" value="${escapeHtml(s)}"${checked?' checked':''}> ${escapeHtml(s)}</label>`;
-      }).join('')
-    : '<span class="text-muted small">Sistemde kayıtlı ders bulunamadı.</span>';
+  const scheduled=new Map();
+  (teacherId?teacherLessons(teacherId):[]).forEach(s=>{
+    const name=normalizeSubjectName(s.subject,teacherId), key=plainKey(name);
+    const cur=scheduled.get(key)||{name,hours:0}; cur.hours++; scheduled.set(key,cur);
+  });
+  const picked=new Set((subjects||[]).map(x=>plainKey(normalizeSubjectName(x,teacherId))));
+  const cand=new Map();
+  const add=n=>{ const k=plainKey(n); if(k&&!cand.has(k)) cand.set(k,n); };
+  scheduled.forEach(x=>add(x.name));
+  (subjects||[]).forEach(x=>add(normalizeSubjectName(x,teacherId)));
+  subjectSettings().forEach(s=>add(s.name));
+  SUBJECT_CATALOG.forEach(c=>add(c.name));
+  const item=(key,name)=>{
+    const sch=scheduled.get(key), checked=sch||picked.has(key);
+    return `<label class="teacher-subject-check${sch?' is-scheduled':''}" data-subject="${escapeHtml(plainKey(name))}"><input type="checkbox" value="${escapeHtml(name)}"${checked?' checked':''}${sch?' disabled':''}> ${escapeHtml(name)}${sch?` <small class="teacher-subject-hours" title="Programda bu ders">${sch.hours} saat</small>`:''}</label>`;
+  };
+  const fromSchedule=[...scheduled.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,'tr')).map(([k,x])=>item(k,x.name)).join('');
+  const others=[...cand.entries()].filter(([k])=>!scheduled.has(k)).sort((a,b)=>a[1].localeCompare(b[1],'tr')).map(([k,n])=>item(k,n)).join('');
+  list.innerHTML=(fromSchedule?`<div class="teacher-subject-group"><div class="teacher-subject-group-title"><i class="fas fa-calendar-check me-1"></i>Ders programından (otomatik)</div><div class="teacher-subject-items">${fromSchedule}</div></div>`:'')
+    +`<div class="teacher-subject-group"><div class="teacher-subject-group-title"><i class="fas fa-list-check me-1"></i>${fromSchedule?'Diğer dersler':'Dersler'} <span class="text-muted small">(işaretleyerek seçin)</span></div><input type="search" class="form-control form-control-sm teacher-subject-search" placeholder="Ders ara…" oninput="filterTeacherSubjects(this.value)" aria-label="Ders ara"><div class="teacher-subject-items" id="tSubjectsOthers">${others}</div></div>`;
+}
+// Yeni öğretmende henüz hiç ders seçilmemişse, branşla aynı adlı dersi işaretle
+function suggestTeacherSubjectFromBranch(){
+  const boxes=[...document.querySelectorAll('#tSubjectsList input[type=checkbox]')];
+  if(!boxes.length||boxes.some(b=>b.checked)) return;
+  const key=plainKey(getEl('tBranch')?.value||'');
+  if(!key) return;
+  const match=boxes.find(b=>plainKey(b.value)===key);
+  if(match) match.checked=true;
+}
+function filterTeacherSubjects(text){
+  const q=plainKey(text);
+  document.querySelectorAll('#tSubjectsOthers .teacher-subject-check').forEach(l=>{
+    const checked=l.querySelector('input')?.checked;
+    l.classList.toggle('d-none',!!q&&!checked&&!(l.dataset.subject||'').includes(q));
+  });
 }
 function saveTeacherForm(){
   if(typeof isAdminUser==='function' && !isAdminUser()){

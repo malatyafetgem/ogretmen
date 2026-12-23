@@ -34,8 +34,9 @@ function buildTaskSummary(all,activeKind){
     } else sub=`${distinct} görev · ${people} öğretmen`;
     return `<button type="button" class="task-sum-card${activeKind===kind?' is-active':''}" onclick="filterTasksByKind('${escapeInlineJsString(kind)}')" aria-pressed="${activeKind===kind}"><span class="task-sum-icon"><i class="${taskKindIcon(kind)}"></i></span><span class="task-sum-body"><span class="task-sum-label">${escapeHtml(kind)}</span><strong>${rows.length}</strong><small>${escapeHtml(sub)}</small></span></button>`;
   };
-  const custom=[...new Set(all.map(r=>r.kind))].filter(k=>!TASK_KINDS.includes(k)).sort((a,b)=>a.localeCompare(b,'tr'));
-  return `<div class="task-sum-grid">${[...TASK_KINDS,...custom].map(card).join('')}</div>`;
+  // Yalnızca kayıtlarda geçen Görev Türleri gösterilir (boş standart türler listelenmez)
+  const kinds=[...new Set(all.map(r=>r.kind))].sort(taskKindCompare);
+  return `<div class="task-sum-grid">${kinds.map(card).join('')}</div>`;
 }
 
 function renderTasks(){
@@ -48,7 +49,7 @@ function renderTasks(){
   // Görev Türü süzgeci: dört başlık (+ varsa eski kayıt türleri)
   const kindSelect=getEl('taskReportKind');
   if(kindSelect){
-    const kinds=[...TASK_KINDS,...[...new Set(all.map(r=>r.kind))].filter(k=>!TASK_KINDS.includes(k)).sort((a,b)=>a.localeCompare(b,'tr'))];
+    const kinds=[...new Set(all.map(r=>r.kind))].sort(taskKindCompare);
     kindSelect.innerHTML='<option value="">Tüm Görev Türleri</option>'+kinds.map(kind=>`<option value="${escapeHtml(kind)}">${escapeHtml(kind)}</option>`).join('');
     if([...kindSelect.options].some(o=>o.value===kindFilter)) kindSelect.value=kindFilter;
   }

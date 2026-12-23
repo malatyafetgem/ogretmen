@@ -107,10 +107,15 @@ function buildImportSettings(){
 }
 
 function buildExportSettings(){
-  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-file-export me-2"></i>Excel'e Aktar</h3></div><div class="card-body d-grid gap-3">
-    <p class="text-muted small mb-0">Sistemdeki her şey tek Excel dosyasında, ayrı sayfalar olarak indirilir:</p>
-    <div class="chip-wrap">${['Genel','Öğretmenler','Ders Programı','Görevler','Nöbet Düzeni','Sınıflar','Günler ve Saatler','Dersler ve Kısaltmalar','Ortak Ders Çiftleri'].map(x=>`<span class="soft-chip">${x}</span>`).join('')}</div>
-    <button class="btn btn-success" onclick="exportToExcel()"><i class="fas fa-file-excel me-1"></i>Excel İndir</button>
+  const defs=exportSheetDefs();
+  const sel=Array.isArray(window.exportSelection)?window.exportSelection:defs.map(d=>d.key);
+  const allOn=defs.every(d=>sel.includes(d.key));
+  const pills=defs.map(d=>`<label class="export-pill"><input type="checkbox" class="export-sheet-check" value="${d.key}" ${sel.includes(d.key)?'checked':''} onchange="syncExportSelection()"><span class="export-pill-body"><i class="${d.icon}"></i><span class="export-pill-text"><strong>${escapeHtml(d.label)}</strong>${d.count()?`<small>${escapeHtml(d.count())}</small>`:''}</span></span></label>`).join('');
+  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-file-export me-2"></i>Excel'e Aktar</h3></div><div class="card-body export-body">
+    <p class="text-muted small mb-0">Dışa aktarmak istediğiniz sayfaları seçin; her biri Excel dosyasında ayrı bir sayfa olur.</p>
+    <label class="export-pill export-pill-all"><input type="checkbox" id="exportAll" ${allOn?'checked':''} onchange="toggleExportAll(this)"><span class="export-pill-body"><i class="fas fa-check-double"></i><span class="export-pill-text"><strong>Tümü</strong><small>Sistemdeki her şey</small></span></span></label>
+    <div class="export-grid">${pills}</div>
+    <button id="exportDownloadBtn" class="btn btn-success" onclick="exportToExcel()"><i class="fas fa-file-excel me-1"></i>Excel İndir<span class="export-btn-count">${sel.length?` (${sel.length} sayfa)`:''}</span></button>
   </div></div>`;
 }
 
@@ -528,20 +533,6 @@ function usedSubjectCounts(){
 }
 function usedSubjectNames(){ return [...usedSubjectCounts().values()].map(x=>x.name); }
 
-// Benzersiz kısaltma üretir: mevcut kod → ad baş harfleri → ilk 3..6 harf → sayı eki
-function uniqueSubjectCode(name,usedCodes,preferred=''){
-  const up=String(name||'').replace(/\s+/g,' ').trim().toLocaleUpperCase('tr-TR');
-  const letters=up.replace(/[^A-ZÇĞİÖŞÜ0-9]/g,'');
-  const words=up.split(' ').filter(Boolean);
-  const initials=words.map(w=>w[0]).join('');
-  const catalogCode=subjectInfo(name)?.code||'';
-  const cands=[preferred,catalogCode,words.length>1?initials:'',letters.slice(0,3),letters.slice(0,4),letters.slice(0,5),letters.slice(0,6),letters].map(x=>String(x||'').toLocaleUpperCase('tr-TR').trim()).filter(x=>x.length>=2);
-  for(const c of cands) if(!usedCodes.has(c)) return c;
-  const base=cands[0]||letters.slice(0,3)||'DERS';
-  let n=2; while(usedCodes.has(base+n)) n++;
-  return base+n;
-}
-
 function buildSubjectSettings(){
   const stored=new Map(subjectSettings().map(x=>[x.key||plainKey(x.name),x]));
   const used=usedSubjectCounts();
@@ -560,7 +551,23 @@ function buildSubjectSettings(){
 }
 
 function subjectSettingsRow(item,index){
-  return `<div class="settings-row subject-settings-row" data-row="${index}"><div class="settings-row-field settings-row-grow"><label class="settings-row-label">Ders</label><input class="form-control form-control-sm subject-name-input" value="${escapeHtml(item.name||'')}" placeholder="Ders adı"></div><div class="settings-row-field settings-row-code"><label class="settings-row-label">Kısaltma</label><input class="form-control form-control-sm subject-code-input" value="${escapeHtml(item.code||'')}" placeholder="Kod" maxlength="10" oninput="markDuplicateSubjectCodes()"></div>${item.hours!=null?`<span class="settings-row-meta" title="Haftalık ders saati">${item.hours} saat</span>`:''}<button class="btn btn-sm btn-outline-danger settings-row-del no-print" onclick="removeSettingsRow(this)" aria-label="Sil"><i class="fas fa-trash"></i><span class="d-none d-sm-inline ms-1">Sil</span></button></div>`;
+  return `<div class="settings-row subject-settings-row" data-row="${index}" data-original="${escapeHtml(item.name||'')}"><div class="settings-row-field settings-row-grow"><label class="settings-row-label">Ders</label><input class="form-control form-control-sm subject-name-input" value="${escapeHtml(item.name||'')}" placeholder="Ders adı"></div><div class="settings-row-field settings-row-code"><label class="settings-row-label">Kısaltma</label><input class="form-control form-control-sm subject-code-input" value="${escapeHtml(item.code||'')}" placeholder="Kod" maxlength="10" oninput="markDuplicateSubjectCodes()"></div>${item.hours!=null?`<span class="settings-row-meta" title="Haftalık ders saati">${item.hours} saat</span>`:''}<button class="btn btn-sm btn-outline-danger settings-row-del no-print" onclick="removeSubjectRow(this)" aria-label="Sil"><i class="fas fa-trash"></i><span class="d-none d-sm-inline ms-1">Sil</span></button></div>`;
+}
+
+// Programda kullanılan ders silinemez (silinse bile bir sonraki açılışta programdan geri gelirdi);
+// adı değiştirilerek başka bir derse çevrilebilir. Yalnızca öğretmen kartında yazılı dersler silinebilir.
+function removeSubjectRow(btn){
+  if(!requireSettingsAdmin()) return;
+  const row=btn.closest('.settings-row');
+  const name=(row.querySelector('.subject-name-input').value||row.dataset.original||'').trim();
+  const info=usedSubjectCounts().get(plainKey(row.dataset.original||name));
+  if(info&&info.hours>0){
+    showToast(`"${info.name}" dersi programda ${info.hours} saat kullanılıyor, silinemez. Adını değiştirerek başka bir derse çevirebilir veya önce programdan kaldırabilirsiniz.`,'warning',8000);
+    return;
+  }
+  const teachers=info?DB.teachers.filter(t=>(t.subjects||[]).some(x=>plainKey(normalizeSubjectName(x,t.id))===plainKey(info.name))).length:0;
+  const msg=teachers?`"${name}" ${teachers} öğretmenin "verdiği dersler" listesinde de var; Kaydet ile oradan da kaldırılır. Devam edilsin mi?`:'Bu ders kaldırılacak. Kaydetmeden kesinleşmez.';
+  if(confirm(msg)) row.remove();
 }
 
 function addSubjectSettingsRow(){
@@ -612,6 +619,25 @@ function saveSubjectSettings(){
     subjects.push({name,code:finalCode});
   }
   if(!subjects.length){ showToast('En az bir ders tanımlı olmalı.','warning'); return; }
+  // Yeniden adlandırılan dersler program, öğretmen kartı ve ortak çiftlere yansıtılır
+  const renames=new Map(), keepKeys=new Set(subjects.map(x=>plainKey(x.name)));
+  rows.forEach(row=>{
+    const original=(row.dataset.original||'').trim(), name=row.querySelector('.subject-name-input').value.replace(/\s+/g,' ').trim();
+    if(original&&name&&plainKey(original)!==plainKey(name)) renames.set(plainKey(original),name);
+    else if(original&&name&&original!==name) renames.set(plainKey(original),name);   // yalnızca büyük/küçük harf farkı
+  });
+  const used=usedSubjectCounts();
+  const rowKeys=new Set(rows.map(r=>plainKey(r.dataset.original||'')).filter(Boolean));
+  const dropped=[...used.keys()].filter(k=>!keepKeys.has(k)&&!rowKeys.has(k)&&!renames.has(k));
+  const mapSubject=(raw,teacherId)=>{ const key=plainKey(normalizeSubjectName(raw,teacherId)); return renames.get(key)||raw; };
+  const stillUsed=dropped.filter(k=>(used.get(k)?.hours||0)>0);
+  if(stillUsed.length){ showToast(`"${used.get(stillUsed[0]).name}" dersi programda kullanılıyor, listeden çıkarılamaz. Adını değiştirerek başka bir derse çevirebilirsiniz.`,'warning',7000); return; }
+  if(renames.size){
+    DB.schedules.forEach(sc=>{ sc.subject=mapSubject(sc.subject,sc.teacherId); });
+    DB.teachers.forEach(t=>{ t.subjects=(t.subjects||[]).map(x=>mapSubject(x,t.id)); });
+    DB.settings.sharedLessonPairs=(DB.settings.sharedLessonPairs||[]).map(pair=>pair.map(x=>renames.get(plainKey(x))||x));
+  }
+  if(dropped.length) DB.teachers.forEach(t=>{ t.subjects=(t.subjects||[]).filter(x=>!dropped.includes(plainKey(normalizeSubjectName(x,t.id)))); });
   DB.settings.subjects=subjects;
   SUBJECT_SETTINGS_RUNTIME=normalizeSubjectSettings(subjects).map(s=>({...s,key:plainKey(s.name)}));
   saveDB();
@@ -625,7 +651,9 @@ function saveSubjectSettings(){
 function sharedSubjectOptions(selected=''){
   const subjects=subjectSettings().sort((a,b)=>a.name.localeCompare(b.name,'tr'));
   const key=plainKey(selected);
-  return '<option value="">— Ders seçin —</option>'+subjects.map(s=>`<option value="${escapeHtml(s.name)}"${plainKey(s.name)===key?' selected':''}>${escapeHtml(s.name)}</option>`).join('');
+  // Çifte kayıtlı olup ders listesinde (henüz) bulunmayan ders de seçili kalsın; aksi halde Kaydet o satırı boş sayardı
+  const extra=selected&&!subjects.some(x=>plainKey(x.name)===key)?`<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)} (derslerde yok)</option>`:'';
+  return '<option value="">— Ders seçin —</option>'+extra+subjects.map(x=>`<option value="${escapeHtml(x.name)}"${plainKey(x.name)===key?' selected':''}>${escapeHtml(x.name)}</option>`).join('');
 }
 
 function buildSharedLessonSettings(){
@@ -1234,120 +1262,81 @@ function exportBackup(){
   showToast('Yedek indirildi.','success');
 }
 
+/* ── Excel'e Aktar: sayfa kaydı ──────────────────────────────
+   Her sayfa kendi içeriğini üretir; kullanıcı Ayarlar'da hangilerinin indirileceğini işaretler (Tümü seçeneği ile). */
+function exportSheetDefs(){
+  const days=schoolDays();
+  return [
+    {key:'general',label:'Genel',icon:'fas fa-circle-info',count:()=>'',build:()=>({name:'Genel',cols:[24,36],rows:[
+      ['Alan','Değer'],
+      ['Okul',DB.settings?.schoolName||'Okul'],
+      ['Dışa aktarma tarihi',new Date().toLocaleString('tr-TR')],
+      ['Sürüm',window.OBS_APP_VERSION||''],
+      ['Öğretmen sayısı',DB.teachers.length],
+      ['Ders kaydı sayısı',DB.schedules.length],
+      ['Görev sayısı',allTaskRows().length],
+      ['Sınıf sayısı',(DB.settings.classes||[]).length]]})},
+    {key:'teachers',label:'Öğretmenler',icon:'fas fa-user-tie',count:()=>`${DB.teachers.length} öğretmen`,build:()=>({name:'Öğretmenler',cols:[14,14,14,18,12,14,24,22,16,20,12,24,30],rows:[
+      ['Ad','Soyad','Öğretmen No','Branş','Rol','Sınıf Öğretmenliği','Kulüp','Proje','Nöbet Günü','Nöbet Yeri','Boş Gün','Program Notu','Verdiği Dersler'],
+      ...sortedTeachers().map(t=>[t.firstName||'',t.lastName||'',t.no||'',t.branch||'',t.role||'',t.classAdvisor||'',t.club||'',t.project||'',t.dutyDay||'',t.dutyPlace||'',t.freeDay||'',t.scheduleNote||'',(t.subjects||[]).join(', ')])]})},
+    {key:'schedule',label:'Ders Programı',icon:'fas fa-calendar-days',count:()=>`${DB.schedules.length} kayıt`,build:()=>{
+      const order=schoolDays();
+      const sorted=[...DB.schedules].sort((a,b)=>teacherName(teacherById(a.teacherId)).localeCompare(teacherName(teacherById(b.teacherId)),'tr')||order.indexOf(a.day)-order.indexOf(b.day)||Number(a.hour)-Number(b.hour));
+      return {name:'Ders Programı',cols:[20,14,16,12,10,10,10,8,22,24],rows:[
+        ['Ad Soyad','Öğretmen No','Branş','Gün','Ders Saati','Başlangıç','Bitiş','Sınıf','Ders','Not'],
+        ...sorted.map(sc=>{ const t=teacherById(sc.teacherId), lt=lessonTimeByHour(sc.hour); return [t?teacherName(t):'',t?.no||'',t?.branch||'',sc.day||'',sc.hour!=null?Number(sc.hour):'',lt?.start||'',lt?.end||'',sc.className||'',sc.subject||'',sc.note||'']; })]}; }},
+    {key:'tasks',label:'Görevler',icon:'fas fa-list-check',count:()=>`${allTaskRows().length} görev`,build:()=>({name:'Görevler',cols:[22,13,18,26,30,14,12,12,32],rows:[
+      ['Ad Soyad','Öğretmen No','Branş','Görev Türü','Görev','Rol / Üyelik','Başlangıç','Bitiş','Açıklama'],
+      ...allTaskRows().sort(taskRowsCompare).map(row=>{ const t=teacherById(row.teacherId); return [t?teacherName(t):'',t?.no||'',t?.branch||'',row.kind||'',row.title||'',row.role||'',row.startDate||'',row.endDate||'',row.description||'']; })]})},
+    {key:'duty',label:'Nöbet Düzeni',icon:'fas fa-clipboard-check',count:()=>`${DB.teachers.filter(t=>t.dutyDay&&t.dutyPlace).length} nöbet`,build:()=>({name:'Nöbet Düzeni',cols:[24,...days.map(()=>22)],rows:[
+      ['Nöbet Yeri',...days],
+      ...dutyPlaceList().map(place=>[place,...days.map(day=>{ const t=DB.teachers.find(x=>x.dutyDay===day&&dutyPlaceKey(x.dutyPlace)===dutyPlaceKey(place)); return t?teacherName(t):''; })])]})},
+    {key:'classes',label:'Sınıflar',icon:'fas fa-users',count:()=>`${(DB.settings.classes||[]).length} sınıf`,build:()=>({name:'Sınıflar',cols:[10,10,28,14,18],rows:[
+      ['Sınıf','Seviye','Sınıf Rehber Öğretmeni','Öğretmen No','Haftalık Ders Kaydı'],
+      ...sortedClassList(DB.settings.classes||CLASS_LIST).map(cls=>{ const adv=DB.teachers.find(t=>cleanClassName(t.classAdvisor)===cls); return [cls,classGrade(cls)||'',adv?teacherName(adv):'',adv?.no||'',DB.schedules.filter(sc=>sc.className===cls).length]; })]})},
+    {key:'calendar',label:'Günler ve Saatler',icon:'fas fa-clock',count:()=>`${days.length} gün · ${schoolHours().length} saat`,build:()=>({name:'Günler ve Saatler',cols:[16,12,12],rows:[
+      ['Gün'],...days.map(d=>[d]),[],['Ders Saati','Başlangıç','Bitiş'],
+      ...schoolHours().map(h=>{ const t=lessonTimeByHour(h); return [Number(h),t?.start||'',t?.end||'']; })]})},
+    {key:'subjects',label:'Dersler ve Kısaltmalar',icon:'fas fa-book-open',count:()=>`${subjectSettings().length} ders`,build:()=>{
+      const counts=usedSubjectCounts();
+      return {name:'Dersler ve Kısaltmalar',cols:[30,12,18],rows:[['Ders','Kısaltma','Haftalık Ders Saati'],
+        ...subjectSettings().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(x=>[x.name,x.code,counts.get(x.key||plainKey(x.name))?.hours||0])]}; }},
+    {key:'shared',label:'Ortak Ders Çiftleri',icon:'fas fa-link',count:()=>`${(DB.settings.sharedLessonPairs||[]).length} çift`,build:()=>({name:'Ortak Ders Çiftleri',cols:[28,28],rows:[['Ders 1','Ders 2'],...(DB.settings.sharedLessonPairs||[]).map(p=>[p[0],p[1]])]})}
+  ];
+}
+
+// İşaretli sayfaların anahtarları (ekran yoksa hepsi)
+function selectedExportKeys(){
+  const boxes=[...document.querySelectorAll('.export-sheet-check')];
+  return boxes.length?boxes.filter(b=>b.checked).map(b=>b.value):exportSheetDefs().map(d=>d.key);
+}
+function syncExportSelection(){
+  const boxes=[...document.querySelectorAll('.export-sheet-check')];
+  window.exportSelection=boxes.filter(b=>b.checked).map(b=>b.value);
+  const all=document.getElementById('exportAll');
+  if(all){ all.checked=boxes.length>0&&boxes.every(b=>b.checked); all.indeterminate=!all.checked&&boxes.some(b=>b.checked); }
+  const btn=document.getElementById('exportDownloadBtn');
+  if(btn){ btn.disabled=!window.exportSelection.length; btn.querySelector('.export-btn-count').textContent=window.exportSelection.length?` (${window.exportSelection.length} sayfa)`:''; }
+}
+function toggleExportAll(master){
+  document.querySelectorAll('.export-sheet-check').forEach(b=>{ b.checked=master.checked; });
+  syncExportSelection();
+}
+
 function exportToExcel(){
   if(!window.XLSX){ showToast('Excel kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin.','warning',6000); return; }
-  const stamp=new Date().toISOString().slice(0,10);
-  const schoolName=DB.settings?.schoolName||'Okul';
+  const keys=new Set(selectedExportKeys());
+  const defs=exportSheetDefs().filter(d=>keys.has(d.key));
+  if(!defs.length){ showToast('Aktarılacak en az bir sayfa seçin.','warning'); return; }
   const wb=XLSX.utils.book_new();
-  const addSheet=(rows,name,cols)=>{
-    const ws=XLSX.utils.aoa_to_sheet(rows);
-    if(cols) ws['!cols']=cols.map(w=>({wch:w}));
-    XLSX.utils.book_append_sheet(wb,ws,name);
-  };
-
-  // ── 0. Sayfa: Genel ──
-  addSheet([
-    ['Alan','Değer'],
-    ['Okul',schoolName],
-    ['Dışa aktarma tarihi',new Date().toLocaleString('tr-TR')],
-    ['Sürüm',window.OBS_APP_VERSION||''],
-    ['Öğretmen sayısı',DB.teachers.length],
-    ['Ders kaydı sayısı',DB.schedules.length],
-    ['Görev sayısı',allTaskRows().length],
-    ['Sınıf sayısı',(DB.settings.classes||[]).length]
-  ],'Genel',[24,36]);
-
-  // ── 1. Sayfa: Öğretmen Bilgileri ──
-  const teacherHeaders=['Ad','Soyad','Öğretmen No','Branş','Rol','Sınıf Öğretmenliği','Kulüp','Proje','Nöbet Günü','Nöbet Yeri','Boş Gün','Program Notu','Verdiği Dersler'];
-  const teacherRows=sortedTeachers().map(t=>[
-    t.firstName||'',
-    t.lastName||'',
-    t.no||'',
-    t.branch||'',
-    t.role||'',
-    t.classAdvisor||'',
-    t.club||'',
-    t.project||'',
-    t.dutyDay||'',
-    t.dutyPlace||'',
-    t.freeDay||'',
-    t.scheduleNote||'',
-    (t.subjects||[]).join(', ')
-  ]);
-  const wsTeachers=XLSX.utils.aoa_to_sheet([teacherHeaders,...teacherRows]);
-  wsTeachers['!cols']=[{wch:14},{wch:14},{wch:14},{wch:18},{wch:12},{wch:14},{wch:24},{wch:10},{wch:16},{wch:20},{wch:12},{wch:16},{wch:12},{wch:20},{wch:30}];
-  XLSX.utils.book_append_sheet(wb,wsTeachers,'Öğretmenler');
-
-  // ── 2. Sayfa: Ders Programı ──
-  const schedHeaders=['Ad Soyad','Öğretmen No','Branş','Gün','Ders Saati','Başlangıç','Bitiş','Sınıf','Ders','Not'];
-  const schedRows=[];
-  const sortedSchedules=[...DB.schedules].sort((a,b)=>{
-    const ta=teacherById(a.teacherId), tb=teacherById(b.teacherId);
-    const nameCmp=teacherName(ta).localeCompare(teacherName(tb),'tr');
-    if(nameCmp!==0) return nameCmp;
-    const days=schoolDays(); const di=days.indexOf(a.day)-days.indexOf(b.day);
-    if(di!==0) return di;
-    return Number(a.hour)-Number(b.hour);
+  defs.forEach(def=>{
+    const sheet=def.build();
+    const ws=XLSX.utils.aoa_to_sheet(sheet.rows);
+    if(sheet.cols) ws['!cols']=sheet.cols.map(w=>({wch:w}));
+    XLSX.utils.book_append_sheet(wb,ws,sheet.name);
   });
-  sortedSchedules.forEach(s=>{
-    const t=teacherById(s.teacherId);
-    const lt=lessonTimeByHour(s.hour);
-    schedRows.push([
-      t?teacherName(t):'',
-      t?.no||'',
-      t?.branch||'',
-      s.day||'',
-      s.hour!=null?Number(s.hour):'',
-      lt?.start||'',
-      lt?.end||'',
-      s.className||'',
-      s.subject||'',
-      s.note||''
-    ]);
-  });
-  const wsSchedule=XLSX.utils.aoa_to_sheet([schedHeaders,...schedRows]);
-  wsSchedule['!cols']=[{wch:20},{wch:14},{wch:16},{wch:12},{wch:10},{wch:10},{wch:10},{wch:8},{wch:22},{wch:24}];
-  XLSX.utils.book_append_sheet(wb,wsSchedule,'Ders Programı');
-
-  // ── 3. Sayfa: Görevler ──
-  const taskHeaders=['Ad Soyad','Öğretmen No','Branş','Görev Türü','Görev','Üyelik','Başlangıç','Bitiş','Açıklama'];
-  const taskRows=allTaskRows().sort(taskRowsCompare).map(row=>{
-    const t=teacherById(row.teacherId);
-    return [t?teacherName(t):'',t?.no||'',t?.branch||'',row.kind||'',row.title||'',row.role||'',row.startDate||'',row.endDate||'',row.description||''];
-  });
-  const wsTasks=XLSX.utils.aoa_to_sheet([taskHeaders,...taskRows]);
-  wsTasks['!cols']=[{wch:22},{wch:13},{wch:18},{wch:26},{wch:30},{wch:12},{wch:12},{wch:12},{wch:32}];
-  XLSX.utils.book_append_sheet(wb,wsTasks,'Görevler');
-
-  // ── 4. Sayfa: Nöbet Düzeni (nöbet yeri × gün) ──
-  const dutyDays=schoolDays();
-  const dutyRows=dutyPlaceList().map(place=>[place,...dutyDays.map(day=>{
-    const t=DB.teachers.find(x=>x.dutyDay===day&&dutyPlaceKey(x.dutyPlace)===dutyPlaceKey(place));
-    return t?teacherName(t):'';
-  })]);
-  addSheet([['Nöbet Yeri',...dutyDays],...dutyRows],'Nöbet Düzeni',[24,...dutyDays.map(()=>22)]);
-
-  // ── 5. Sayfa: Sınıflar ──
-  const classRows=sortedClassList(DB.settings.classes||CLASS_LIST).map(cls=>{
-    const adv=DB.teachers.find(t=>cleanClassName(t.classAdvisor)===cls);
-    return [cls,classGrade(cls)||'',adv?teacherName(adv):'',adv?.no||'',DB.schedules.filter(sc=>sc.className===cls).length];
-  });
-  addSheet([['Sınıf','Seviye','Sınıf Rehber Öğretmeni','Öğretmen No','Haftalık Ders Kaydı'],...classRows],'Sınıflar',[10,10,28,14,18]);
-
-  // ── 6. Sayfa: Günler ve Saatler ──
-  const timeRows=schoolHours().map(h=>{ const t=lessonTimeByHour(h); return [Number(h),t?.start||'',t?.end||'']; });
-  addSheet([['Gün'],...schoolDays().map(d=>[d]),[],['Ders Saati','Başlangıç','Bitiş'],...timeRows],'Günler ve Saatler',[16,12,12]);
-
-  // ── 7. Sayfa: Dersler ve Kısaltmalar ──
-  const subjectCounts=usedSubjectCounts();
-  const subjectRows=subjectSettings().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(x=>[x.name,x.code,subjectCounts.get(x.key||plainKey(x.name))?.hours||0]);
-  addSheet([['Ders','Kısaltma','Haftalık Ders Saati'],...subjectRows],'Dersler ve Kısaltmalar',[30,12,18]);
-
-  // ── 8. Sayfa: Ortak Ders Çiftleri ──
-  addSheet([['Ders 1','Ders 2'],...(DB.settings.sharedLessonPairs||[]).map(p=>[p[0],p[1]])],'Ortak Ders Çiftleri',[28,28]);
-
-  XLSX.writeFile(wb,`ogretmen-${stamp}.xlsx`);
-  showToast(`Excel indirildi. ${DB.teachers.length} öğretmen · ${DB.schedules.length} ders · ${taskRows.length} görev`,'success');
+  XLSX.writeFile(wb,`ogretmen-${new Date().toISOString().slice(0,10)}.xlsx`);
+  showToast(`Excel indirildi: ${defs.map(d=>d.label).join(', ')}`,'success',5000);
 }
 
 function importBackup(e){
@@ -1735,7 +1724,7 @@ function importTaskFileWizard(e) {
   r.onerror = () => { showImportResult('Görev dosyası okunamadı',['Dosyayı yeniden seçip deneyin.'],'danger'); e.target.value = ''; };
   r.onload = ev => {
     try {
-      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', raw: false, cellDates: true });
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', raw: false, cellDates: true, dateNF: 'yyyy-mm-dd' });
       let sheet = null;
       for (const sn of wb.SheetNames) { const s = wb.Sheets[sn]; if (s && s['!ref']) { sheet = s; break; } }
       if (!sheet) throw new Error('Dosyada dolu sayfa bulunamadı.');
@@ -1869,7 +1858,7 @@ function taskIWizardNav(dir) {
   if (_taskIWizardStep === 0 && dir === 1) {
     if (!getEl('taskIColNo')?.value)    { showToast('Öğretmen No sütununu seçin.', 'warning'); return; }
     if (!getEl('taskIColKind')?.value)  { showToast('Görev Türü sütununu seçin.', 'warning'); return; }
-    if (!getEl('taskIColTitle')?.value) { showToast('Görev Tanımı sütununu seçin.', 'warning'); return; }
+    if (!getEl('taskIColTitle')?.value) { showToast('Görev sütununu seçin.', 'warning'); return; }
     _taskISaveStep1();
   }
   if (_taskIWizardStep === 1 && dir === -1) {

@@ -2468,3 +2468,67 @@ html { scroll-padding-top: 88px; }
   .class-program-settings-table td.class-program-delete { margin-top:4px; }
   .class-program-settings-table td.class-program-delete .btn { width:100%; }
 }
+
+/* ── Ayarlar grup başlıkları: açıklama metni okunur ── */
+.settings-group-head h3, .settings-group-head p { color:#fff !important; opacity:1 !important; }
+.settings-group-head p { font-weight:600; text-shadow:0 1px 0 rgba(0,0,0,.18); }
+
+/* ── Ana sayfa başlıkları: simetrik rozetler ── */
+.dash-title { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:0; min-width:0; }
+.dash-title-main { display:inline-flex; align-items:center; gap:9px; font-size:1.05rem; font-weight:900; letter-spacing:-.01em; }
+.dash-title-main i { width:20px; text-align:center; }
+.dash-chips { display:inline-flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.dash-chip {
+  display:inline-flex; align-items:center; gap:6px; height:26px; padding:0 11px;
+  border:1.5px solid var(--c-ink); border-radius:999px; background:#fff; color:var(--c-ink);
+  font-size:.74rem; font-weight:800; line-height:1; white-space:nowrap;
+}
+.dash-chip i { font-size:.72rem; color:var(--c-muted); }
+.dash-chip-live { background:var(--c-green); border-color:var(--c-green); color:#fff; }
+.dash-chip-muted { background:#f1f5f9; border-color:#cbd5e1; color:#64748b; }
+.dash-live-dot { width:8px; height:8px; border-radius:50%; background:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.35); animation:dashPulse 1.6s infinite ease-in-out; }
+@keyframes dashPulse { 0%,100%{ opacity:1; transform:scale(1); } 50%{ opacity:.45; transform:scale(.8); } }
+.dash-nav-btn { height:38px; }
+
+/* ── Raporlar: görünüm seçici ortada ── */
+.schedule-toolbar-main { display:flex; flex-direction:column; align-items:center; gap:12px; }
+.schedule-view-control { width:100%; display:flex; justify-content:center; flex:0 0 auto; }
+.schedule-view-seg { display:flex; flex-wrap:wrap; justify-content:center; align-items:flex-end; gap:12px 20px; }
+.schedule-filter-summary { text-align:center; justify-content:center; }
+@media (max-width: 575.98px) {
+  .schedule-view-seg { width:100%; flex-direction:column; align-items:stretch; gap:10px; }
+  .schedule-view-seg .class-seg-group, .schedule-view-seg .class-seg { width:100%; }
+  .schedule-view-seg .class-seg-btn { flex:1; }
+}
+
+/* ── Excel'e Aktar: seçilebilir sayfalar ── */
+.export-body { display:flex; flex-direction:column; gap:12px; }
+.export-grid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; }
+.export-pill { display:block; position:relative; margin:0; cursor:pointer; }
+.export-pill input { position:absolute; opacity:0; inset:0; width:100%; height:100%; margin:0; cursor:pointer; }
+.export-pill-body {
+  display:flex; align-items:center; gap:10px; min-height:46px; padding:6px 10px;
+  border:2px solid #cbd5e1; border-radius:var(--r); background:#fff; color:var(--c-ink);
+  transition:border-color .1s, background-color .1s, box-shadow .1s;
+}
+.export-pill-body i { width:20px; text-align:center; color:var(--c-muted); }
+.export-pill-text { display:flex; flex-direction:column; min-width:0; line-height:1.15; }
+.export-pill-text strong { font-size:.82rem; font-weight:800; }
+.export-pill-text small { font-size:.7rem; color:var(--c-muted); }
+.export-pill input:focus-visible + .export-pill-body { outline:2px solid var(--c-blue); outline-offset:2px; }
+.export-pill input:checked + .export-pill-body { border-color:var(--c-ink); background:#e8f7ee; box-shadow:var(--shadow-brutal-xs); }
+.export-pill input:checked + .export-pill-body i { color:#057a55; }
+.export-pill-all .export-pill-body { background:#f1f5f9; }
+.export-pill-all input:checked + .export-pill-body { background:#dcfce7; }
+@media (max-width: 420px) { .export-grid { grid-template-columns:1fr; } }
+
+/* ── Öğretmen kartı: Verdiği Dersler ── */
+.teacher-subject-group { margin-bottom:10px; }
+.teacher-subject-group-title { font-size:.74rem; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--c-muted); margin-bottom:6px; }
+.teacher-subject-items { display:flex; flex-wrap:wrap; gap:6px; }
+.teacher-subject-search { margin-bottom:8px; max-width:280px; }
+.teacher-subject-check { display:inline-flex !important; align-items:center; gap:6px; padding:4px 10px; border:1.5px solid #cbd5e1; border-radius:999px; background:#fff; font-size:.82rem; cursor:pointer; white-space:nowrap; }
+.teacher-subject-check:has(input:checked) { border-color:var(--c-ink); background:#e8f7ee; font-weight:700; }
+.teacher-subject-check.is-scheduled { cursor:default; background:#eef4ff; border-color:var(--c-blue); }
+.teacher-subject-check.is-scheduled input { cursor:not-allowed; }
+.teacher-subject-hours { color:var(--c-blue); font-weight:800; }
