@@ -147,6 +147,7 @@ function normalizeDB(d){
     const next=relinkTeacherId(task.teacherId);
     return next===task.teacherId?task:{...task,teacherId:next};
   }),d.teachers);
+  syncSubjectsWithSchedule(d);
   d.meta.dataNormalizationVersion=DATA_NORMALIZATION_VERSION;
   return d;
 }
@@ -571,6 +572,44 @@ function applyTaskSpec(spec,opts={}){
     else DB.tasks.push(rec);
   }
   return {ok:true,message:'',status};
+}
+
+// Benzersiz kısaltma üretir: mevcut kod → ad baş harfleri → ilk 3..6 harf → sayı eki
+function uniqueSubjectCode(name,usedCodes,preferred=''){
+  const up=String(name||'').replace(/\s+/g,' ').trim().toLocaleUpperCase('tr-TR');
+  const letters=up.replace(/[^A-ZÇĞİÖŞÜ0-9]/g,'');
+  const words=up.split(' ').filter(Boolean);
+  const initials=words.map(w=>w[0]).join('');
+  const catalogCode=subjectInfo(name)?.code||'';
+  const cands=[preferred,catalogCode,words.length>1?initials:'',letters.slice(0,3),letters.slice(0,4),letters.slice(0,5),letters.slice(0,6),letters].map(x=>String(x||'').toLocaleUpperCase('tr-TR').trim()).filter(x=>x.length>=2);
+  for(const c of cands) if(!usedCodes.has(c)) return c;
+  const base=cands[0]||letters.slice(0,3)||'DERS';
+  let n=2; while(usedCodes.has(base+n)) n++;
+  return base+n;
+}
+
+// Programdaki dersler ve öğretmenlerin "verdiği dersler" listesi:
+//  • programda geçen her ders, ders listesine (kısaltmasıyla) eklenir
+//  • bir öğretmenin programdaki dersleri, kartındaki "verdiği dersler" listesine katılır (elle seçilenler korunur)
+function syncSubjectsWithSchedule(d){
+  const canon=raw=>String(subjectInfo(raw)?.name||raw||'').replace(/\s+/g,' ').trim();
+  const known=new Set(d.settings.subjects.map(x=>plainKey(x.name)));
+  const codes=new Set(d.settings.subjects.map(x=>String(x.code||'').toLocaleUpperCase('tr-TR')));
+  const byTeacher=new Map();
+  (d.schedules||[]).forEach(sc=>{
+    const name=canon(sc.subject), key=plainKey(name);
+    if(!key) return;
+    if(!known.has(key)){ known.add(key); const code=uniqueSubjectCode(name,codes); codes.add(code); d.settings.subjects.push({name,code}); }
+    if(!byTeacher.has(sc.teacherId)) byTeacher.set(sc.teacherId,new Map());
+    byTeacher.get(sc.teacherId).set(key,name);
+  });
+  SUBJECT_SETTINGS_RUNTIME=d.settings.subjects.map(x=>({...x,key:plainKey(x.name)}));
+  d.teachers.forEach(t=>{
+    const merged=new Map();
+    (t.subjects||[]).forEach(x=>{ const n=canon(x), k=plainKey(n); if(k) merged.set(k,n); });
+    (byTeacher.get(t.id)||new Map()).forEach((n,k)=>{ if(!merged.has(k)) merged.set(k,n); });
+    if(merged.size) t.subjects=[...merged.values()];
+  });
 }
 
 /* ── Öğretmen No ──────────────────────────────────────────────

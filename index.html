@@ -383,7 +383,7 @@ window.writeVersionedScripts = function(paths) {
         <div class="row g-3">
           <div class="col-md-6"><label class="form-label">Adı</label><input id="tFirstName" class="form-control" placeholder="Ad"></div>
           <div class="col-md-6"><label class="form-label">Soyadı</label><input id="tLastName" class="form-control" placeholder="Soyad"></div>
-          <div class="col-md-6"><label class="form-label">Branşı</label><input id="tBranch" class="form-control" placeholder="Branş"></div>
+          <div class="col-md-6"><label class="form-label">Branşı</label><input id="tBranch" class="form-control" oninput="suggestTeacherSubjectFromBranch()" placeholder="Branş"></div>
           <div class="col-md-6"><label class="form-label">Rolü</label><input id="tRole" class="form-control" list="tRoleOptions" placeholder="Öğretmen"><datalist id="tRoleOptions"><option value="Müdür"><option value="Müdür Başyardımcısı"><option value="Müdür Yardımcısı"><option value="Öğretmen"><option value="PDR"></datalist></div>
           <div class="col-md-4"><label class="form-label">Sınıfı (Sınıf Öğretmeni)</label><input id="tClassAdvisor" class="form-control" placeholder="Örn: 9A"></div>
           <div class="col-md-4"><label class="form-label">Kulüp</label><input id="tClub" class="form-control"></div>
