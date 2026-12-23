@@ -1572,14 +1572,23 @@ function buildTasksPrintCss(type, root, opts) {
 .tasks-print .card-title { font-size:11pt; font-weight:900; letter-spacing:-.01em; color:#0f172a; }
 .tasks-print .table-responsive { overflow:visible!important; }
 .tasks-print .table-actions { display:none!important; }
-/* Sabit genişlikler: landscape A4 ≈ 277mm */
+/* Sabit genişlikler: landscape A4 ≈ 277mm — Öğretmen · Görev · Üyelik · Tarih · Açıklama */
 .tasks-print .table { table-layout:fixed; }
-.tasks-print .table th:nth-child(1), .tasks-print .table td:nth-child(1) { width:40mm; }
-.tasks-print .table th:nth-child(2), .tasks-print .table td:nth-child(2) { width:40mm; }
-.tasks-print .table th:nth-child(3), .tasks-print .table td:nth-child(3) { width:60mm; }
-.tasks-print .table th:nth-child(4), .tasks-print .table td:nth-child(4) { width:55mm; }
-.tasks-print .table th:nth-child(5), .tasks-print .table td:nth-child(5) { width:22mm; text-align:center; }
-.tasks-print .table th:nth-child(6), .tasks-print .table td:nth-child(6) { width:22mm; text-align:center; }
+.tasks-print .table th:nth-child(1), .tasks-print .table td:nth-child(1) { width:58mm; }
+.tasks-print .table th:nth-child(2), .tasks-print .table td:nth-child(2) { width:88mm; }
+.tasks-print .table th:nth-child(3), .tasks-print .table td:nth-child(3) { width:28mm; text-align:center; }
+.tasks-print .table th:nth-child(4), .tasks-print .table td:nth-child(4) { width:42mm; text-align:center; }
+.tasks-print .table th:nth-child(5), .tasks-print .table td:nth-child(5) { width:61mm; }
+/* Görev türü başlık satırları */
+.tasks-print .task-group-row th {
+  background:#e5e7eb!important; color:#0f172a; text-align:left; font-size:8.5pt; font-weight:900;
+  padding:1.6mm 2mm!important; border-top:var(--pt-border-top);
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  break-after:avoid; page-break-after:avoid;
+}
+.tasks-print .task-group-row i { display:none; }
+.tasks-print .task-group-count { float:right; font-weight:700; color:#475569; }
+.tasks-print .task-role { background:none!important; border:0!important; padding:0!important; color:#0f172a!important; font-weight:700; }
 /* Öğretmen hücresinde branş alt satırda */
 .tasks-print .table td:nth-child(1) small { display:block; font-size:6.5pt; color:#64748b; }
 .tasks-print.mobile-print .table { font-size:var(--pt-fs-xs); }

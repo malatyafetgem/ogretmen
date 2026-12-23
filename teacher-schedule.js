@@ -123,8 +123,38 @@ function filteredScheduleItems(){
   return DB.schedules.filter(s=>(!f.teacherId||s.teacherId===f.teacherId)&&(!f.className||s.className===f.className)&&(!f.grade||classGrade(s.className)===String(f.grade))&&(!f.day||s.day===f.day)&&(!f.hour||Number(s.hour)===Number(f.hour)));
 }
 
+// Görünüm: Tür (Program · Çarşaf · Boş Saat/Gün) × Kapsam (Öğretmen · Sınıf). Gizli <select> asıl değeri tutar.
+const SCHEDULE_VIEW_MAP={
+  program:{teacher:'teacherPrograms',class:'classList'},
+  sheet:{teacher:'teacherSheet',class:'classSheet'},
+  free:{teacher:'free',class:'free'}
+};
+function scheduleViewParts(mode){
+  for(const [type,scopes] of Object.entries(SCHEDULE_VIEW_MAP)){
+    for(const [scope,value] of Object.entries(scopes)) if(value===mode) return {type,scope:type==='free'?'':scope};
+  }
+  return {type:'program',scope:'teacher'};
+}
+function setScheduleView(type,scope){
+  const sel=getEl('scheduleViewMode'); if(!sel) return;
+  const cur=scheduleViewParts(sel.value);
+  const t=type||cur.type, sc=scope||cur.scope||'teacher';
+  sel.value=SCHEDULE_VIEW_MAP[t][sc]||SCHEDULE_VIEW_MAP[t].teacher;
+  renderSchedule();
+}
+function syncScheduleViewButtons(){
+  const box=getEl('scheduleViewButtons'), sel=getEl('scheduleViewMode');
+  if(!box||!sel) return;
+  const cur=scheduleViewParts(sel.value);
+  const btn=(label,active,call,cls)=>`<button type="button" class="class-seg-btn ${cls}${active?' is-active':''}" onclick="${call}">${label}</button>`;
+  const types=[['program','Program'],['sheet','Çarşaf'],['free','Boş Saat / Gün']];
+  const scopes=[['teacher','Öğretmen'],['class','Sınıf']];
+  box.innerHTML=`<div class="class-seg-group"><span class="class-seg-label">Görünüm</span><div class="class-seg">${types.map(([k,l])=>btn(l,cur.type===k,`setScheduleView('${k}','')`,'seg-grade')).join('')}</div></div>${cur.type!=='free'?`<div class="class-seg-group"><span class="class-seg-label">Kapsam</span><div class="class-seg">${scopes.map(([k,l])=>btn(l,cur.scope===k,`setScheduleView('','${k}')`,'seg-section')).join('')}</div></div>`:''}`;
+}
+
 function renderSchedule(){
   fillDynamicSelects();
+  syncScheduleViewButtons();
   const f=scheduleFilters();
   syncScheduleToolbar(f);
   const visibleItems=visibleFilteredScheduleItems();

@@ -5,31 +5,113 @@ function teacherLink(t,label=''){
   return `<a href="#teachers" class="teacher-name-link" onclick="event.stopPropagation(); return goTeacherProfile('${escapeInlineJsString(t.id)}')">${escapeHtml(label||teacherName(t))}</a>`;
 }
 
+/* ── Ana sayfa: gün / ders saati gezinmesi ───────────────────
+   dashNav.day  = '' ise gerçek bugün; dolu ise seçilen gün
+   dashNav.hour = 0  ise gerçek (şu anki) ders saati; dolu ise seçilen saat
+   Üç panel (Bugün · Şu anda dersi olanlar · Müsait öğretmenler) ve üstteki özet kutuları aynı seçimi kullanır.
+   Gezinme yalnızca dersi olan günler ve saatler arasında yapılır; dersi olmayan gün/saatler atlanır. */
+let dashNav={day:'',hour:0};
+
+function dashLessonDays(){ return schoolDays().filter(d=>DB.schedules.some(s=>s.day===d)); }
+function dashLessonHours(day){ return schoolHours().map(Number).filter(h=>DB.schedules.some(s=>s.day===day&&Number(s.hour)===h)); }
+function dashTimeline(){ const out=[]; dashLessonDays().forEach(d=>dashLessonHours(d).forEach(h=>out.push({day:d,hour:h}))); return out; }
+function dashTodayIndex(){ const wd=new Date().getDay(); return wd>=1&&wd<=5?wd-1:(wd===6?99:-1); }
+
+function dashEffective(){
+  const live=todayName(), liveSlot=currentLessonSlot();
+  const day=dashNav.day||live;
+  const isLiveDay=!dashNav.day;
+  let hour=0, isLiveHour=!dashNav.hour;
+  if(dashNav.hour) hour=Number(dashNav.hour);
+  else if(isLiveDay&&liveSlot) hour=Number(liveSlot.hour);
+  else if(!isLiveDay) hour=dashLessonHours(day)[0]||0;
+  // Seçilen gün o saati içermiyorsa o günün ilk dersine geç
+  if(dashNav.hour&&day&&!dashLessonHours(day).includes(hour)&&dashLessonHours(day).length) hour=dashLessonHours(day)[0];
+  return {day,hour,isLiveDay,isLiveHour,live:isLiveDay&&isLiveHour,inLesson:!!hour};
+}
+
+function dashDayStep(dir){
+  const days=dashLessonDays();
+  if(!days.length){ showToast('Ders programı kaydı olmadığı için gezinilemiyor.','info'); return; }
+  const eff=dashEffective();
+  let i=days.indexOf(eff.day), day;
+  if(i>=0) day=days[(i+dir+days.length)%days.length];
+  else {
+    const ti=dashTodayIndex();
+    day=dir>0?(days.find(d=>dayOrder(d)>ti)||days[0]):([...days].reverse().find(d=>dayOrder(d)<ti)||days[days.length-1]);
+  }
+  dashNav.day=day===todayName()?'':day;
+  renderDashboard();
+}
+function dashDayNow(){ dashNav.day=''; renderDashboard(); }
+
+function dashHourStep(dir){
+  const tl=dashTimeline();
+  if(!tl.length){ showToast('Ders programı kaydı olmadığı için gezinilemiyor.','info'); return; }
+  const eff=dashEffective();
+  const idx=tl.findIndex(x=>x.day===eff.day&&x.hour===eff.hour);
+  let target;
+  if(idx>=0) target=tl[(idx+dir+tl.length)%tl.length];
+  else {
+    // Şu an ders saati dışındayız: zamana göre en yakın sonraki/önceki ders saatine geç
+    const now=new Date(), mins=now.getHours()*60+now.getMinutes(), ti=dashTodayIndex();
+    const startOf=h=>{ const t=lessonTimeByHour(h); return t?timeToMinutes(t.start):0; };
+    const endOf=h=>{ const t=lessonTimeByHour(h); return t?timeToMinutes(t.end):0; };
+    target=dir>0
+      ?(tl.find(x=>{ const di=dayOrder(x.day); return di>ti||(di===ti&&startOf(x.hour)>mins); })||tl[0])
+      :([...tl].reverse().find(x=>{ const di=dayOrder(x.day); return di<ti||(di===ti&&endOf(x.hour)<mins); })||tl[tl.length-1]);
+  }
+  dashNav.day=target.day===todayName()?'':target.day;
+  dashNav.hour=target.hour;
+  renderDashboard();
+}
+function dashHourNow(){ dashNav={day:'',hour:0}; renderDashboard(); }
+
+function dashNavButtons(stepFn,nowFn,nowLabel,isNow,labels){
+  return `<div class="dash-nav" role="group"><button type="button" class="dash-nav-btn" onclick="${stepFn}(-1)" title="${labels[0]}" aria-label="${labels[0]}"><i class="fas fa-chevron-left"></i></button><button type="button" class="dash-nav-btn dash-nav-now${isNow?' is-active':''}" onclick="${nowFn}()">${nowLabel}</button><button type="button" class="dash-nav-btn" onclick="${stepFn}(1)" title="${labels[1]}" aria-label="${labels[1]}"><i class="fas fa-chevron-right"></i></button></div>`;
+}
+
 function renderDashboard(){
   const teachers=sortedTeachers();
-  const today=todayName(), duty=today?teachers.filter(t=>t.dutyDay===today).length:0;
-  const active=activeLessonsNow().slice().sort((a,b)=>classCompare(a,b)||teacherCompare(teacherById(a.teacherId),teacherById(b.teacherId))), slot=currentLessonSlot();
-  const slotText=slot?`${slot.hour}. Saat`:'Ders saati dışında';
-  const dailyPanelsOpen=isDashboardSchoolDayOpen();
-  const schedulableFree=today?teachers.filter(t=>isSchedulableTeacher(t)&&isTeacherFreeAllDay(t.id,today)).length:0;
+  const eff=dashEffective();
+  const day=eff.day, hour=eff.hour, live=eff.live;
+  const hourTime=hour?lessonTimeRange(hour):'';
+  const slotLabel=hour?`${hour}. Ders`:'Ders saati dışında';
+  const duty=day?teachers.filter(t=>t.dutyDay===day).length:0;
+  const active=hour&&day?DB.schedules.filter(s=>s.day===day&&Number(s.hour)===hour).slice().sort((a,b)=>classCompare(a,b)||teacherCompare(teacherById(a.teacherId),teacherById(b.teacherId))):[];
+  // Canlı görünümde, ders günü bittikten sonra günlük paneller kapanır; seçilen günlerde her zaman açıktır
+  const dailyPanelsOpen=eff.isLiveDay?isDashboardSchoolDayOpen():!!day;
+  const schedulableFree=day?teachers.filter(t=>isSchedulableTeacher(t)&&isTeacherFreeAllDay(t.id,day)).length:0;
+  const prefix=live?'':'';
   getEl('dashboardCards').innerHTML=[
     dashboardCard('Öğretmen',DB.teachers.length,'fas fa-user-tie','primary',`${branchList().length} branş`),
-    dashboardCard('Şu Anda Dersi Olan',active.length,'fas fa-chalkboard-user','primary',slotText),
-    dashboardCard('Bugün Nöbetçi',duty,'fas fa-clipboard-check','warning',today||'Hafta sonu'),
-    dashboardCard('Bugün Boş Günü',schedulableFree,'fas fa-calendar-minus','primary',today||'Hafta sonu')
+    dashboardCard(eff.isLiveHour&&eff.isLiveDay?'Şu Anda Dersi Olan':'Dersi Olan',active.length,'fas fa-chalkboard-user','primary',hour?`${eff.isLiveDay&&eff.isLiveHour?'':day+' · '}${slotLabel}`:slotLabel),
+    dashboardCard(eff.isLiveDay?'Bugün Nöbetçi':'Nöbetçi',duty,'fas fa-clipboard-check','warning',day||'Hafta sonu'),
+    dashboardCard(eff.isLiveDay?'Bugün Boş Günü':'Boş Günü',schedulableFree,'fas fa-calendar-minus','primary',day||'Hafta sonu')
   ].join('');
-  const rows=today?DB.teachers.filter(t=>t.dutyDay===today).sort(sortByDutyPlace).map(t=>`<tr><td>${teacherLink(t)}</td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.dutyPlace||'—')}</td></tr>`).join(''):'';
-  getEl('todayPanel').innerHTML=dailyPanelsOpen
-    ? (rows?`<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Öğretmen</th><th>Branş</th><th>Nöbet Yeri</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState('Bugün için nöbet kaydı yok.'))
-    : dashboardOutOfLessonState('Ders saati dışında. Bugünün nöbet bilgisi ders günü içinde gösterilir.');
+
+  // Başlıklar: gezinme düğmeleriyle birlikte
+  const dayTitle=eff.isLiveDay?'Bugün':escapeHtml(day);
+  const dayBadge=eff.isLiveDay?(day?`<span class="dash-badge">${escapeHtml(day)}</span>`:'<span class="dash-badge dash-badge-muted">Ders günü değil</span>'):'';
+  getEl('dashTodayHeader').innerHTML=`<h3 class="card-title"><i class="fas fa-calendar-day me-2"></i>${dayTitle}${dayBadge}</h3>${dashNavButtons('dashDayStep','dashDayNow','Bugün',eff.isLiveDay,['Önceki ders günü','Sonraki ders günü'])}`;
+  const hourTitle=hour?`${hour}. Ders`:'Şu anda';
+  const hourBadge=hour?(eff.isLiveDay&&eff.isLiveHour?'<span class="dash-badge dash-badge-live">Şimdi</span>':''):'<span class="dash-badge dash-badge-muted">Ders saati dışında</span>';
+  getEl('dashQuickHeader').innerHTML=`<h3 class="card-title"><i class="fas fa-chalkboard-user me-2"></i>${hourTitle}${hourBadge}${hourTime?`<small class="dash-time">${escapeHtml(hourTime)}</small>`:''}</h3>${dashNavButtons('dashHourStep','dashHourNow','Şimdi',eff.isLiveDay&&eff.isLiveHour,['Önceki ders saati','Sonraki ders saati'])}`;
+  getEl('dashFreeHeader').innerHTML=`<h3 class="card-title"><i class="fas fa-calendar-minus me-2"></i>Müsait Öğretmenler</h3><span class="dash-context">${day?escapeHtml(day):'—'}${hour?` · ${hour}. Ders`:''}</span>`;
+
+  const rows=day?DB.teachers.filter(t=>t.dutyDay===day).sort(sortByDutyPlace).map(t=>`<tr><td>${teacherLink(t)}</td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.dutyPlace||'—')}</td></tr>`).join(''):'';
+  getEl('todayPanel').innerHTML=!day
+    ? dashboardOutOfLessonState('Bugün ders günü değil. İleri düğmesiyle sonraki ders gününe geçebilirsiniz.')
+    : dailyPanelsOpen
+      ? (rows?`<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Öğretmen</th><th>Branş</th><th>Nöbet Yeri</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState(eff.isLiveDay?'Bugün için nöbet kaydı yok.':`${day} günü için nöbet kaydı yok.`))
+      : dashboardOutOfLessonState('Ders saati dışında. Bugünün nöbet bilgisi ders günü içinde gösterilir.');
   const activeRows=active.map(s=>{ const t=teacherById(s.teacherId); return `<tr><td>${teacherLink(t)}</td><td>${escapeHtml(s.className)}</td><td>${escapeHtml(displaySubjectName(s.subject))}</td></tr>`; }).join('');
-  const freeRows=today?teachers.filter(t=>isSchedulableTeacher(t)&&isTeacherFreeAllDay(t.id,today)&&teacherLessons(t.id).length>0).map(t=>`<span class="soft-chip">${teacherLink(t)}</span>`).join(''):'';
-  const currentFreeRows=today&&slot?teachers.filter(t=>isSchedulableTeacher(t)&&teacherLessons(t.id).some(s=>s.day===today)&&isTeacherFreeAt(t.id,today,slot.hour)).map(t=>`<span class="soft-chip">${teacherLink(t)}</span>`).join(''):'';
-  const quickSlotLabel=slot?`<p class="text-muted small mb-2">${slot.hour}. Saat</p>`:'';
-  getEl('quickQueryPanel').innerHTML=`<div class="quick-section">${quickSlotLabel}${activeRows?`<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Öğretmen</th><th>Sınıf</th><th>Ders</th></tr></thead><tbody>${activeRows}</tbody></table></div>`:emptyState(slot?'Bu ders saatinde kayıt yok.':'Şu an ders saati dışında.')}</div>`;
-  getEl('freeDayPanel').innerHTML=dailyPanelsOpen
-    ? `${slot?`<div class="quick-section"><strong>Şu an müsait olanlar (${slot.hour}. Saat)</strong><p class="text-muted small mb-1">Bu saatte boş, ama bugün dersi olan öğretmenler</p><div class="chip-wrap">${currentFreeRows||'<span class="text-muted">Kayıt yok.</span>'}</div></div>`:''}<div class="quick-section${slot?' mt-3':''}"><strong>${escapeHtml(today||'Hafta sonu')}</strong> boş günü olanlar<div class="chip-wrap">${freeRows||'<span class="text-muted">Kayıt yok.</span>'}</div></div>`
-    : dashboardOutOfLessonState('Ders saati dışında. Müsaitlik ve boş gün bilgileri ders günü içinde gösterilir.');
+  const freeRows=day?teachers.filter(t=>isSchedulableTeacher(t)&&isTeacherFreeAllDay(t.id,day)&&teacherLessons(t.id).length>0).map(t=>`<span class="soft-chip">${teacherLink(t)}</span>`).join(''):'';
+  const currentFreeRows=day&&hour?teachers.filter(t=>isSchedulableTeacher(t)&&teacherLessons(t.id).some(s=>s.day===day)&&isTeacherFreeAt(t.id,day,hour)).map(t=>`<span class="soft-chip">${teacherLink(t)}</span>`).join(''):'';
+  getEl('quickQueryPanel').innerHTML=`<div class="quick-section">${activeRows?`<div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Öğretmen</th><th>Sınıf</th><th>Ders</th></tr></thead><tbody>${activeRows}</tbody></table></div>`:emptyState(hour?'Bu ders saatinde kayıt yok.':'Şu an ders saati dışında. İleri düğmesiyle sonraki ders saatine geçebilirsiniz.')}</div>`;
+  getEl('freeDayPanel').innerHTML=(day&&dailyPanelsOpen)
+    ? `${hour?`<div class="quick-section"><strong>${eff.live?'Şu an müsait olanlar':'Bu saatte müsait olanlar'} (${hour}. Ders)</strong><p class="text-muted small mb-1">Bu saatte boş, ama o gün dersi olan öğretmenler</p><div class="chip-wrap">${currentFreeRows||'<span class="text-muted">Kayıt yok.</span>'}</div></div>`:''}<div class="quick-section${hour?' mt-3':''}"><strong>${escapeHtml(day)}</strong> boş günü olanlar<div class="chip-wrap">${freeRows||'<span class="text-muted">Kayıt yok.</span>'}</div></div>`
+    : dashboardOutOfLessonState(day?'Ders saati dışında. Müsaitlik ve boş gün bilgileri ders günü içinde gösterilir.':'Bugün ders günü değil. İleri düğmesiyle sonraki ders gününe geçebilirsiniz.');
   renderDashboardSearch();
 }
 
@@ -149,7 +231,6 @@ function showTeacherProfile(id){
   document.querySelectorAll('#teacherTable tbody tr').forEach(row=>{ if(row.dataset.teacherId===id) row.classList.add('selected-row'); });
   const lessons=teacherLessons(id), tasks=teacherTasks(id), free=teacherFreeInfo(id);
   const lessonHourCount=uniqueScheduleHourCount(lessons,'teacher');
-  const dutyMeta=[t.dutyDay,t.dutyPlace].filter(Boolean).join(' / ')||'Kayıt yok';
   // Badge ve butonları güncelle
   updateTeacherBadge(t);
   showProfileButtons(true);
@@ -157,12 +238,11 @@ function showTeacherProfile(id){
   const _today=todayName();
   currentProgramMode=_today?'day':'weekly';
   getEl('teacherProfile').innerHTML=`<div class="card obs-panel profile-card"><div class="card-body profile-disclosures">
-    ${disclosureSection({key:`teacher-${id}-program`,title:'Program',icon:'fas fa-calendar-days',meta:'Öğretmen Programı',content:buildTeacherProgramContent(id, _today),open:false})}
-    ${disclosureSection({key:`teacher-${id}-personal`,title:'Kişisel Bilgiler',icon:'fas fa-user',meta:'Öğretmen kartı',content:buildTeacherPersonalInfo(t, lessons, tasks, free),open:false})}
+    ${disclosureSection({key:`teacher-${id}-program`,title:'Ders Programı',icon:'fas fa-calendar-days',meta:'Öğretmen programı',content:buildTeacherProgramContent(id, _today),open:false})}
     ${disclosureSection({key:`teacher-${id}-load`,title:'Ders Yükü',icon:'fas fa-book-open',meta:`${lessonHourCount} saat / hafta`,content:buildTeacherLessonLoad(t, lessons)})}
-    ${disclosureSection({key:`teacher-${id}-duty`,title:'Nöbet',icon:'fas fa-clipboard-check',meta:dutyMeta,content:buildTeacherDutyInfo(t)})}
-    ${disclosureSection({key:`teacher-${id}-tasks`,title:'Görevler',icon:'fas fa-list-check',meta:`${tasks.length} görev`,content:buildTeacherProfileTasks(t, tasks)})}
     ${disclosureSection({key:`teacher-${id}-free`,title:'Boş Saatler',icon:'fas fa-calendar-minus',meta:`${free.freeSlots.length} boş ders`,content:buildTeacherFreeSlots(free)})}
+    ${disclosureSection({key:`teacher-${id}-personal`,title:'Kişisel Bilgiler',icon:'fas fa-user',meta:'Öğretmen kartı',content:buildTeacherPersonalInfo(t, lessons, tasks, free),open:false})}
+    ${disclosureSection({key:`teacher-${id}-tasks`,title:'Görevler',icon:'fas fa-list-check',meta:`${tasks.length} görev`,content:buildTeacherProfileTasks(t, tasks)})}
   </div></div>`;
 }
 
@@ -251,7 +331,18 @@ function openTeacherModal(id=''){
   const scheduleSubjects=t?.id ? [...new Set(teacherLessons(t.id).map(s=>displaySubjectName(s.subject)))] : [];
   const subjects=t?.subjects?.length ? [...t.subjects] : (scheduleSubjects.length ? scheduleSubjects : (t?.branch ? [t.branch] : []));
   renderTeacherSubjectsList(subjects);
+  renderTeacherModalTasks(t);
   bootstrap.Modal.getOrCreateInstance(getEl('teacherModal')).show();
+}
+
+// Öğretmen düzenleme ekranında görev özeti + görev ekleme kısayolu
+function renderTeacherModalTasks(t){
+  const box=getEl('tTasksBox');
+  if(!box) return;
+  if(!t){ box.innerHTML='<div class="text-muted small">Öğretmeni kaydettikten sonra buradan veya öğretmen sayfasındaki Görevler bölümünden görev ekleyebilirsiniz.</div>'; return; }
+  const rows=teacherTaskRows(t.id);
+  const chips=rows.map(r=>`<span class="soft-chip" title="${escapeHtml(r.kind)}">${escapeHtml(r.title)}${r.role?` · ${escapeHtml(r.role)}`:''}</span>`).join('');
+  box.innerHTML=`<div class="chip-wrap mb-2">${chips||'<span class="text-muted small">Görev kaydı yok.</span>'}</div><button type="button" class="btn btn-sm btn-outline-primary" onclick="addTaskFromTeacherModal('${escapeInlineJsString(t.id)}')"><i class="fas fa-plus me-1"></i>Görev Ekle</button><span class="text-muted small ms-2">Düzenlemek/silmek için öğretmen sayfasındaki Görevler bölümü.</span>`;
 }
 
 function renderTeacherSubjectsList(subjects){
@@ -357,7 +448,7 @@ function buildTeacherLessonLoad(t, lessons){
   return `${rows?`<div class="table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Sınıf</th><th>Ders</th><th>Saat</th><th>Günler</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState('Bu öğretmen için ders kaydı yok.')}`;
 }
 function teacherLessons(id){ return DB.schedules.filter(s=>s.teacherId===id).sort((a,b)=>dayOrder(a.day)-dayOrder(b.day)||hourOrder(a.hour)-hourOrder(b.hour)||String(a.className).localeCompare(String(b.className),'tr')); }
-function teacherTasks(id){ return (DB.tasks||[]).filter(t=>t.teacherId===id).sort((a,b)=>(a.kind||'').localeCompare(b.kind||'','tr')||(a.title||'').localeCompare(b.title||'','tr')); }
+function teacherTasks(id){ return teacherTaskRows(id); }
 function teacherFreeInfo(id){
   const freeSlots=[], freeDays=[];
   schoolDays().forEach(day=>{
@@ -433,12 +524,16 @@ function buildTeacherDutyInfo(t){
   return `${hasDuty?`<div class="duty-profile-box"><div><span>Gün</span><strong>${escapeHtml(t.dutyDay||'—')}</strong></div><div><span>Yer</span><strong>${escapeHtml(t.dutyPlace||'—')}</strong></div></div>`:emptyState('Bu öğretmen için nöbet kaydı yok.')}`;
 }
 function buildTeacherProfileTasks(t, tasks){
-  const rows=tasks.slice(0,24).map(task=>{
-    const cleanDesc=(task.description||'').replace(/^(kulüp|sinif|sınıf|konu|grup):\s*/i,'').trim();
-    const showDetails=task.details&&!task.details.includes('Okul zümre başkanları');
-    return `<tr><td><strong>${escapeHtml(task.title||'—')}</strong></td><td>${escapeHtml(cleanDesc||'—')}</td><td>${escapeHtml(task.startDate||'—')}</td><td>${escapeHtml(task.endDate||'—')}</td></tr>`;
+  const admin=typeof isAdminUser==='function'&&isAdminUser();
+  const addBtn=admin?`<div class="mb-2"><button type="button" class="btn btn-sm btn-outline-primary" onclick="openTaskModalForTeacher('${escapeInlineJsString(t.id)}')"><i class="fas fa-plus me-1"></i>Görev Ekle</button></div>`:'';
+  const rows=tasks.slice(0,60).map(task=>{
+    const detail=[task.role,taskDateText(task.startDate,task.endDate),task.description].filter(Boolean).join(' · ');
+    const key=escapeInlineJsString(task.key);
+    const actions=admin?`<td class="no-print table-actions" style="white-space:nowrap"><button class="btn btn-sm btn-outline-primary" onclick="openTaskModal('${key}')" aria-label="Düzenle"><i class="fas fa-pen"></i></button> <button class="btn btn-sm btn-outline-danger" onclick="deleteTask('${key}')" aria-label="Sil"><i class="fas fa-trash"></i></button></td>`:'';
+    return `<tr><td>${escapeHtml(task.kind)}</td><td><strong>${escapeHtml(task.title||'—')}</strong></td><td>${detail?escapeHtml(detail):'<span class="text-muted">—</span>'}</td>${actions}</tr>`;
   }).join('');
-  return `${rows?`<div class="table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Görev Tanımı</th><th>Açıklamalar</th><th>Başlangıç</th><th>Bitiş</th></tr></thead><tbody>${rows}</tbody></table></div>${tasks.length>24?`<div class="text-muted small mt-2">İlk 24 görev gösteriliyor.</div>`:''}`:emptyState('Bu öğretmen için görev kaydı yok.')}`;
+  const table=rows?`<div class="table-responsive"><table class="table table-sm table-hover mb-0"><thead><tr><th>Görev Türü</th><th>Görev</th><th>Ayrıntı</th>${admin?'<th class="no-print">İşlem</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>${tasks.length>60?'<div class="text-muted small mt-2">İlk 60 görev gösteriliyor. Tümü için Rapor &gt; Görevler.</div>':''}`:emptyState('Bu öğretmen için görev kaydı yok.');
+  return addBtn+table;
 }
 function buildTeacherFreeSlots(free){
   const freeDaySet=new Set(free.freeDays?free.freeDays.split(',').map(d=>d.trim()).filter(Boolean):[]);

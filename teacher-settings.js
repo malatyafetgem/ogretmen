@@ -1,47 +1,29 @@
+function settingsGroup(tone,icon,title,subtitle,inner){
+  return `<section class="settings-group sg-${tone}"><div class="settings-group-head"><span class="settings-group-icon"><i class="${icon}"></i></span><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(subtitle)}</p></div></div><div class="settings-group-body">${inner}</div></section>`;
+}
+
 function renderSettings(){
-  const dayValue=getEl('classProgramDay')?.value||window.settingsProgramDay||schoolDays()[0]||'Pazartesi';
+  const dayValue=window.settingsProgramDay||getEl('classProgramDay')?.value||schoolDays()[0]||'Pazartesi';
   window.settingsProgramDay=dayValue;
   const mkCard=(...sections)=>`<div class="settings-section-panel">${sections.join('')}</div>`;
-  getEl('settingsContent').innerHTML=`
-    <section class="settings-group">
-      <div class="row g-3 mb-2">
-        <div class="col-12">
-          <div class="obs-panel card">
-            <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-              <label for="settingsSchoolName" class="form-label mb-0 fw-700 text-nowrap"><i class="fas fa-school me-1 text-muted"></i>Okul Adı</label>
-              <input id="settingsSchoolName" type="text" class="form-control form-control-sm"
-                value="${escapeHtml(DB.settings.schoolName||'')}"
-                placeholder="Okul adını girin"
-                oninput="DB.settings.schoolName=this.value.trim();saveDB();">
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-    <section class="settings-group">
-      <div class="row g-3">
-        <div class="col-lg-6">${buildImportSettings()}</div>
-        <div class="col-lg-6">${buildBackupSettings()}</div>
-      </div>
-    </section>
-    <section class="settings-group">
-      ${mkCard(disclosureSection({key:'settings-teacher-numbers',title:'Öğretmen Numaraları',icon:'fas fa-hashtag',meta:`${DB.teachers.length} öğretmen`,content:buildTeacherNumberSettings(),open:false}))}
-    </section>
-    <section class="settings-group">
-      ${mkCard(disclosureSection({key:'settings-duty',title:'Nöbet Düzeni',icon:'fas fa-clipboard-check',meta:`${DB.teachers.filter(t=>t.dutyDay&&t.dutyPlace).length} nöbet`,content:buildDutySettings(),open:false}))}
-    </section>
-    <section class="settings-group">
+  const dutyCount=DB.teachers.filter(t=>t.dutyDay&&t.dutyPlace).length;
+  getEl('settingsContent').innerHTML=`<div class="settings-page">
+    ${settingsGroup('slate','fas fa-school','Genel','Okul bilgisi',`
+      ${mkCard(`<div class="settings-school-row"><label for="settingsSchoolName" class="form-label mb-0"><i class="fas fa-school me-1 text-muted"></i>Okul Adı</label>
+        <input id="settingsSchoolName" type="text" class="form-control" value="${escapeHtml(DB.settings.schoolName||'')}" placeholder="Okul adını girin" oninput="DB.settings.schoolName=this.value.trim();saveDB();"></div>`)}`)}
+    ${settingsGroup('blue','fas fa-building-columns','Okul Yapısı','Günler, ders saatleri, dersler ve kısaltmalar, ortak dersler',`
       ${mkCard(disclosureSection({key:'settings-calendar',title:'Günler ve Ders Saatleri',icon:'fas fa-clock',meta:`${schoolDays().length} gün · ${schoolHours().length} ders saati`,content:buildCalendarSettings(),open:false}))}
-    </section>
-    <section class="settings-group">
+      ${mkCard(disclosureSection({key:'settings-subjects',title:'Dersler ve Kısaltmalar',icon:'fas fa-book-open',meta:`${usedSubjectNames().length} ders`,content:buildSubjectSettings(),open:false}))}
+      ${mkCard(disclosureSection({key:'settings-shared-lessons',title:'Ortak Ders Çiftleri',icon:'fas fa-link',meta:`${(DB.settings.sharedLessonPairs||[]).length} çift`,content:buildSharedLessonSettings(),open:false}))}`)}
+    ${settingsGroup('green','fas fa-calendar-days','Program ve Nöbet','Ders programını hızlıca düzenleyin, nöbet çizelgesini oluşturun',`
       ${mkCard(disclosureSection({key:'settings-class-program',title:'Ders Programı Hızlı Düzenleme',icon:'fas fa-calendar-days',meta:dayValue,content:buildClassProgramSettings(dayValue),open:false}))}
-    </section>
-    <section class="settings-group">
-      ${mkCard(disclosureSection({key:'settings-subjects',title:'Dersler ve Kısaltmalar',icon:'fas fa-book-open',meta:`${(DB.settings.subjects||[]).length} ders`,content:buildSubjectSettings(),open:false}))}
-    </section>
-    <section class="settings-group">
-      ${mkCard(disclosureSection({key:'settings-shared-lessons',title:'Ortak Ders Çiftleri',icon:'fas fa-link',meta:`${(DB.settings.sharedLessonPairs||[]).length} çift`,content:buildSharedLessonSettings(),open:false}))}
-    </section>`;
+      ${mkCard(disclosureSection({key:'settings-duty',title:'Nöbet Düzeni',icon:'fas fa-clipboard-check',meta:`${dutyCount} nöbet`,content:buildDutySettings(),open:false}))}`)}
+    ${settingsGroup('orange','fas fa-user-tie','Öğretmenler','Excel aktarımlarında kullanılan öğretmen numaraları',`
+      ${mkCard(disclosureSection({key:'settings-teacher-numbers',title:'Öğretmen Numaraları',icon:'fas fa-hashtag',meta:`${DB.teachers.length} öğretmen`,content:buildTeacherNumberSettings(),open:false}))}`)}
+    ${settingsGroup('purple','fas fa-file-excel','Excel ile Aktarım','İçe aktarma sihirbazları ve tüm verinin Excel çıktısı',`
+      <div class="row g-3"><div class="col-xl-7">${buildImportSettings()}</div><div class="col-xl-5">${buildExportSettings()}</div></div>`)}
+    ${settingsGroup('red','fas fa-shield-halved','Yedekleme ve Silme','Sistemin tamamının yedeği, geri yükleme ve sıfırlama',buildBackupSettings())}
+  </div>`;
   setTimeout(()=>{ if(typeof updateClassProgramConflictWarnings==='function') updateClassProgramConflictWarnings(); },0);
 }
 
@@ -110,43 +92,40 @@ function requireSettingsAdmin(){
     : true;
 }
 
+function importCard({icon,title,desc,onchange,template}){
+  return `<div class="import-card"><div class="import-card-head"><span class="import-card-icon"><i class="${icon}"></i></span><div><h4>${title}</h4><p>${desc}</p></div></div>
+    <div class="import-card-actions"><label class="btn btn-primary btn-sm mb-0"><i class="fas fa-file-arrow-up me-1"></i>Dosya Seç<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="${onchange}"></label>${template?`<button type="button" class="btn btn-outline-secondary btn-sm" onclick="${template}()"><i class="fas fa-file-excel me-1"></i>Şablon İndir</button>`:''}</div></div>`;
+}
+
 function buildImportSettings(){
-  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title">Excel / CSV İçe Aktar</h3></div><div class="card-body">
-    <div class="import-block">
-      <h4>Öğretmen Bilgileri</h4>
-      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sizi sütun eşleştirme adımlarından geçirecek. Öğretmen No sütunu doluysa o numaralı öğretmen güncellenir; boşsa yeni öğretmen eklenir ve sıradaki numarayı alır.</p>
-      <input type="file" class="form-control" accept=".xlsx,.xls,.csv" onchange="importTeacherFile(event)">
-    </div>
-    <div class="import-block">
-      <h4>Ders Programı</h4>
-      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sütunları eşleştirmenizi sağlar. Öğretmen No zorunludur (numaralar aşağıdaki Öğretmen Numaraları bölümünde).</p>
-      <input type="file" class="form-control" accept=".xlsx,.xls,.csv" onchange="importScheduleFileWizard(event)">
-    </div>
-    <div class="import-block">
-      <h4>Görev Aktar</h4>
-      <p class="text-muted small">Excel veya CSV dosyası yükleyin; sihirbaz sütunları eşleştirmenizi sağlar. Öğretmen No esas alınır, mevcut öğretmenlerle eşleştirilir.</p>
-      <input type="file" class="form-control" accept=".xlsx,.xls,.csv" onchange="importTaskFileWizard(event)">
-    </div>
+  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-file-arrow-up me-2"></i>İçe Aktar <small class="text-muted">Excel / CSV</small></h3></div><div class="card-body import-card-list">
+    <p class="text-muted small mb-0">Her aktarmada bir sihirbaz açılır: sütunları eşleştirir, önizleme gösterir, onayınızla kaydeder. Öğretmenler <strong>Öğretmen No</strong> ile eşleşir (numaralar Öğretmenler grubunda).</p>
+    ${importCard({icon:'fas fa-user-tie',title:'Öğretmenler',desc:'Numara doluysa o numaralı öğretmen güncellenir; boşsa yeni öğretmen eklenir ve sıradaki numarayı alır.',onchange:'importTeacherFile(event)',template:'downloadTeacherTemplate'})}
+    ${importCard({icon:'fas fa-calendar-days',title:'Ders Programı',desc:'Öğretmen No, sınıf, gün, ders saati ve ders. Çakışmalar önizlemede gösterilir.',onchange:'importScheduleFileWizard(event)',template:'downloadScheduleTemplate'})}
+    ${importCard({icon:'fas fa-list-check',title:'Görevler',desc:'Sınıf rehberliği, kulüp, proje, kurul/komisyon, belirli gün ve haftalar ile kendi yazacağınız her tür.',onchange:'importTaskFileWizard(event)',template:'downloadTaskTemplate'})}
+  </div></div>`;
+}
+
+function buildExportSettings(){
+  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-file-export me-2"></i>Excel'e Aktar</h3></div><div class="card-body d-grid gap-3">
+    <p class="text-muted small mb-0">Sistemdeki her şey tek Excel dosyasında, ayrı sayfalar olarak indirilir:</p>
+    <div class="chip-wrap">${['Genel','Öğretmenler','Ders Programı','Görevler','Nöbet Düzeni','Sınıflar','Günler ve Saatler','Dersler ve Kısaltmalar','Ortak Ders Çiftleri'].map(x=>`<span class="soft-chip">${x}</span>`).join('')}</div>
+    <button class="btn btn-success" onclick="exportToExcel()"><i class="fas fa-file-excel me-1"></i>Excel İndir</button>
   </div></div>`;
 }
 
 function buildBackupSettings(){
-  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title">Yedekleme & Dışa Aktar</h3></div><div class="card-body d-grid gap-2">
-    <div class="import-block">
-      <h4>JSON Yedekleme</h4>
-      <button class="btn btn-outline-primary w-100" onclick="exportBackup()"><i class="fas fa-download me-1"></i>Yedeği İndir</button>
-      <input type="file" class="form-control mt-2" accept=".json" onchange="importBackup(event)">
-    </div>
-    <div class="import-block">
-      <h4>Excel'e Aktar</h4>
-      <p class="text-muted small">Tüm öğretmen bilgileri, ders programı ve görevler ayrı sayfalar halinde Excel dosyasına aktarılır.</p>
-      <button class="btn btn-outline-success w-100" onclick="exportToExcel()"><i class="fas fa-file-excel me-1"></i>Excel İndir</button>
-    </div>
-    <div class="import-block">
-      <h4>Veri Sıfırlama</h4>
-      <button class="btn btn-outline-danger w-100" onclick="resetAllData()"><i class="fas fa-trash me-1"></i>Tüm Verileri Sıfırla</button>
-    </div>
-  </div></div>`;
+  return `<div class="row g-3">
+    <div class="col-lg-6"><div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-box-archive me-2"></i>Yedekleme</h3></div><div class="card-body d-grid gap-3">
+      <p class="text-muted small mb-0">JSON yedeği sistemin tamamını içerir (öğretmenler, program, görevler, ayarlar). Başka bir cihaza taşımak veya geri dönmek için kullanın.</p>
+      <button class="btn btn-outline-primary" onclick="exportBackup()"><i class="fas fa-download me-1"></i>Yedeği İndir</button>
+      <label class="btn btn-outline-secondary mb-0"><i class="fas fa-upload me-1"></i>Yedekten Geri Yükle<input type="file" accept=".json" hidden onchange="importBackup(event)"></label>
+    </div></div></div>
+    <div class="col-lg-6"><div class="card obs-panel h-100 danger-zone"><div class="card-header"><h3 class="card-title"><i class="fas fa-triangle-exclamation me-2"></i>Veri Sıfırlama</h3></div><div class="card-body d-grid gap-3">
+      <p class="text-muted small mb-0">Tüm öğretmen, program, görev ve ayar verisini siler. Önce yedek almanız önerilir; bu işlem geri alınamaz.</p>
+      <button class="btn btn-outline-danger" onclick="resetAllData()"><i class="fas fa-trash me-1"></i>Tüm Verileri Sıfırla</button>
+    </div></div></div>
+  </div>`;
 }
 
 function buildCalendarSettings(){
@@ -279,28 +258,88 @@ function getDutyPlaces(){
   return dutyPlaceList();
 }
 
+/* ── Ders Programı Hızlı Düzenleme ─────────────────────────────
+   Seçili günün tüm sınıf × ders saati tablosu. Her hücrede öğretmen + ders; aynı sınıfta aynı saatte
+   ortak işlenen ders varsa hücredeki "＋ Ortak" ile ikinci öğretmen/ders eklenir. */
+function setClassProgramDay(day){ window.settingsProgramDay=day; renderSettings(); }
+
 function buildClassProgramSettings(dayValue){
   const days=schoolDays(), hours=schoolHours();
   const dayOptions=days.map(d=>`<option value="${escapeHtml(d)}" ${d===dayValue?'selected':''}>${escapeHtml(d)}</option>`).join('');
-  const rows=sortedClassList(DB.settings.classes||CLASS_LIST).map((cls,i)=>classProgramRow(cls,cls,dayValue,i)).join('');
-  return `<div class="settings-editor"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addClassProgramRow()">Sınıf Ekle</button><button class="btn btn-sm btn-primary" onclick="saveClassProgramMatrix()">Kaydet</button></div><div class="settings-editor-body"><div class="settings-scroll-hint no-print"><i class="fas fa-arrows-left-right"></i> Yana kaydırın</div><div class="settings-filter-row"><div><label class="form-label">Gün</label><select id="classProgramDay" class="form-select" onchange="window.settingsProgramDay=this.value; renderSettings()">${dayOptions}</select></div><p class="text-muted small mb-0">Bu tablo seçili günü düzenler. Her hücrede önce öğretmen, sonra o öğretmene ait ders seçilir. Öğretmen listesi alfabetiktir; ders listesinde öğretmenin kayıtlı dersleri önce gelir.</p></div><div id="classProgramConflictWarning" class="class-program-conflict mt-3"></div><div class="settings-table-scroll settings-table-scroll-wide mt-3"><table class="table settings-matrix mb-0 class-program-settings-table"><thead><tr><th>Sınıf</th>${hours.map(h=>`<th class="text-center">${h}.<br><small>${escapeHtml(lessonTimeByHour(h)?.start||'')}</small></th>`).join('')}<th class="no-print">İşlem</th></tr></thead><tbody id="classProgramBody">${rows}</tbody></table></div></div></div>`;
+  const dayBtns=days.map(d=>`<button type="button" class="class-seg-btn seg-grade${d===dayValue?' is-active':''}" onclick="setClassProgramDay('${escapeInlineJsString(d)}')">${escapeHtml(d)}</button>`).join('');
+  const classes=sortedClassList(DB.settings.classes||CLASS_LIST);
+  const activeClass=classes.includes(window.settingsProgramClass)?window.settingsProgramClass:(classes[0]||'');
+  window.settingsProgramClass=activeClass;
+  const rows=classes.map((cls,i)=>classProgramRow(cls,cls,dayValue,i,activeClass)).join('');
+  return `<div class="settings-editor"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addClassProgramRow()"><i class="fas fa-plus me-1"></i>Sınıf Ekle</button><button class="btn btn-sm btn-primary" onclick="saveClassProgramMatrix()"><i class="fas fa-floppy-disk me-1"></i>Kaydet</button></div>
+    <div class="settings-editor-body">
+      <select id="classProgramDay" class="d-none">${dayOptions}</select>
+      <div class="class-program-daybar"><div class="class-seg-group"><span class="class-seg-label">Gün</span><div class="class-seg">${dayBtns}</div></div>
+        <p class="text-muted small mb-0">Bu tablo seçili günü düzenler. Her hücrede önce öğretmen, sonra dersi seçilir. Aynı sınıfta aynı saatte iki ders birlikte işleniyorsa <strong>＋ Ortak</strong> düğmesiyle ikinci dersi ekleyin. Gün değiştirmeden önce <strong>Kaydet</strong>'e basın.</p></div>
+      <div id="classProgramMobilePicker" class="class-program-mobile-picker no-print">${classProgramMobilePickerHtml(classes,activeClass)}</div>
+      <div id="classProgramConflictWarning" class="class-program-conflict mt-3"></div>
+      <div class="settings-scroll-hint no-print"><i class="fas fa-arrows-left-right"></i> Yana kaydırın</div>
+      <div class="settings-table-scroll settings-table-scroll-wide mt-2"><table class="table settings-matrix mb-0 class-program-settings-table"><thead><tr><th>Sınıf</th>${hours.map(h=>`<th class="text-center">${h}.<br><small>${escapeHtml(lessonTimeByHour(h)?.start||'')}</small></th>`).join('')}<th class="no-print">İşlem</th></tr></thead><tbody id="classProgramBody">${rows}</tbody></table></div>
+    </div></div>`;
 }
 
 function classProgramSlotItems(className,day,hour){
   return DB.schedules.filter(s=>s.className===className&&s.day===day&&Number(s.hour)===Number(hour));
 }
 
-function classProgramRow(className,originalClass,day,index){
+function classProgramEntryHtml(item,slot,hour,preserve){
+  return `<div class="class-program-entry"><select class="form-select form-select-sm class-program-teacher" data-role="teacher" data-slot="${slot}" data-hour="${hour}" onchange="updateClassProgramSubjectSelect(this); updateClassProgramConflictWarnings()"${preserve?' disabled':''}>${teacherSelectOptions(item?.teacherId||'', slot?'Ortak öğretmen':'Boş')}</select><select class="form-select form-select-sm class-program-subject" data-role="subject" data-slot="${slot}" data-hour="${hour}" onchange="updateClassProgramConflictWarnings()" ${(item?.teacherId&&!preserve)?'':'disabled'}>${classProgramSubjectOptions(item?.teacherId||'', item?.subject||'')}</select></div>`;
+}
+
+function classProgramRow(className,originalClass,day,index,activeClass=''){
   const hours=schoolHours();
   const cells=hours.map(hour=>{
     const items=classProgramSlotItems(className,day,hour);
-    const item=items[0]||null;
-    const preserveMulti=items.length>1;
-    const disabled=preserveMulti?' disabled title="Bu saatte birden fazla kayıt var; ayrıntılı ders programı ekranından düzenleyin."':'';
+    const preserveMulti=items.length>2;      // ikiden fazla kayıt: ayrıntılı ekrandan düzenlenir
+    const second=items[1]||null;
     const note=preserveMulti?`<small class="text-muted">${items.length} kayıt - ayrıntılı düzenleyin</small>`:'';
-    return `<td class="class-program-slot"><div class="class-program-cell${preserveMulti?' class-program-cell-multi':''}" data-preserve-multi="${preserveMulti?'1':'0'}"><select class="form-select form-select-sm class-program-teacher" data-hour="${hour}" onchange="updateClassProgramSubjectSelect(this); updateClassProgramConflictWarnings()"${disabled}>${teacherSelectOptions(item?.teacherId||'', 'Boş')}</select><select class="form-select form-select-sm class-program-subject" data-hour="${hour}" onchange="updateClassProgramConflictWarnings()" ${(item?.teacherId&&!preserveMulti)?'':'disabled'}>${classProgramSubjectOptions(item?.teacherId||'', item?.subject||'')}</select>${note}</div></td>`;
+    const time=lessonTimeByHour(hour);
+    return `<td class="class-program-slot" data-hour-label="${escapeHtml(hour+'. Ders'+(time?.start?' · '+time.start+(time.end?'–'+time.end:''):''))}"><div class="class-program-cell${preserveMulti?' class-program-cell-multi':''}" data-preserve-multi="${preserveMulti?'1':'0'}" ${preserveMulti?'title="Bu saatte ikiden fazla kayıt var; ayrıntılı ders programı ekranından düzenleyin."':''}>${classProgramEntryHtml(items[0]||null,0,hour,preserveMulti)}<div class="class-program-extra${second?'':' d-none'}">${classProgramEntryHtml(second,1,hour,preserveMulti)}</div>${preserveMulti?note:`<button type="button" class="class-program-pair-btn no-print" onclick="toggleClassProgramPair(this)">${second?'− Ortak':'＋ Ortak'}</button>`}</div></td>`;
   }).join('');
-  return `<tr class="class-program-row" data-original-class="${escapeHtml(originalClass||'')}" data-row="${index}"><td class="place-cell"><input class="form-control form-control-sm class-name-input" value="${escapeHtml(className||'')}" placeholder="Örn: 9A"></td>${cells}<td class="no-print"><button class="btn btn-sm btn-outline-danger" onclick="removeSettingsRow(this)">Sil</button></td></tr>`;
+  return `<tr class="class-program-row${className&&className===activeClass?' mobile-active':''}" data-original-class="${escapeHtml(originalClass||'')}" data-row="${index}"><td class="place-cell" data-hour-label="Sınıf"><input class="form-control form-control-sm class-name-input" value="${escapeHtml(className||'')}" placeholder="Örn: 9A"></td>${cells}<td class="no-print class-program-delete"><button class="btn btn-sm btn-outline-danger" onclick="removeSettingsRow(this)"><i class="fas fa-trash me-1"></i>Sınıfı Sil</button></td></tr>`;
+}
+
+// Mobil: tablo yerine her seferinde tek sınıf kartı gösterilir; sınıf Sınıf + Şube düğmeleriyle seçilir
+function classProgramMobilePickerHtml(classes,active){
+  const grade=classGrade(active), grades=[...new Set(classes.map(c=>classGrade(c)).filter(Boolean))];
+  const gradeBtns=grades.map(g=>`<button type="button" class="class-seg-btn seg-grade${g===grade?' is-active':''}" onclick="selectClassProgramMobileGrade('${escapeInlineJsString(g)}')">${escapeHtml(g)}</button>`).join('');
+  const sectionBtns=classes.filter(c=>classGrade(c)===grade).map(c=>`<button type="button" class="class-seg-btn seg-section${c===active?' is-active':''}" onclick="selectClassProgramMobile('${escapeInlineJsString(c)}')">${escapeHtml(c.slice(String(grade).length)||c)}</button>`).join('');
+  return `<div class="class-seg-group"><span class="class-seg-label">Sınıf</span><div class="class-seg">${gradeBtns}</div></div><div class="class-seg-group"><span class="class-seg-label">Şube</span><div class="class-seg">${sectionBtns}</div></div>`;
+}
+
+function selectClassProgramMobile(cls){
+  window.settingsProgramClass=cls;
+  document.querySelectorAll('#classProgramBody .class-program-row').forEach(row=>{
+    const name=cleanClassName(row.querySelector('.class-name-input')?.value||'');
+    row.classList.toggle('mobile-active',name===cls);
+  });
+  const picker=getEl('classProgramMobilePicker');
+  if(picker) picker.innerHTML=classProgramMobilePickerHtml(sortedClassList(DB.settings.classes||CLASS_LIST),cls);
+}
+function selectClassProgramMobileGrade(grade){
+  const list=sortedClassList(DB.settings.classes||CLASS_LIST).filter(c=>classGrade(c)===String(grade));
+  if(!list.length) return;
+  const cur=window.settingsProgramClass||'', suffix=cur.slice(String(classGrade(cur)||'').length);
+  selectClassProgramMobile(list.find(c=>c.slice(String(grade).length)===suffix)||list[0]);
+}
+
+function toggleClassProgramPair(btn){
+  const cell=btn.closest('.class-program-cell');
+  const extra=cell?.querySelector('.class-program-extra');
+  if(!extra) return;
+  const willShow=extra.classList.contains('d-none');
+  extra.classList.toggle('d-none',!willShow);
+  btn.textContent=willShow?'− Ortak':'＋ Ortak';
+  if(!willShow){
+    const t=extra.querySelector('[data-role="teacher"]');
+    if(t){ t.value=''; updateClassProgramSubjectSelect(t); }
+  }
+  updateClassProgramConflictWarnings();
 }
 
 function classProgramSubjectChoices(teacherId='', selectedSubject=''){
@@ -334,11 +373,26 @@ function classProgramSubjectOptions(teacherId='', selectedSubject=''){
 function updateClassProgramSubjectSelect(teacherSelect){
   const cell=teacherSelect?.closest('.class-program-cell');
   if(cell?.dataset.preserveMulti==='1') return;
-  const subjectSelect=cell?.querySelector('.class-program-subject');
+  const subjectSelect=teacherSelect.closest('.class-program-entry')?.querySelector('[data-role="subject"]');
   if(!subjectSelect) return;
   const teacherId=teacherSelect.value||'';
   subjectSelect.innerHTML=classProgramSubjectOptions(teacherId, subjectSelect.value||'');
   subjectSelect.disabled=!teacherId;
+}
+
+// Bir satırdaki (sınıf) bir ders saatinin girişleri: [{teacherId,subject}] — korunan (2'den fazla kayıt) hücre için null
+function classProgramCellEntries(row,hour){
+  const first=row.querySelector(`.class-program-teacher[data-hour="${hour}"][data-slot="0"]`);
+  const cell=first?.closest('.class-program-cell');
+  if(!cell||cell.dataset.preserveMulti==='1') return null;
+  const out=[];
+  [0,1].forEach(slot=>{
+    if(slot===1&&cell.querySelector('.class-program-extra')?.classList.contains('d-none')) return;
+    const teacherId=cell.querySelector(`[data-role="teacher"][data-slot="${slot}"]`)?.value||'';
+    if(!teacherId) return;
+    out.push({teacherId,subject:cell.querySelector(`[data-role="subject"][data-slot="${slot}"]`)?.value||'',cell});
+  });
+  return out;
 }
 
 function updateClassProgramConflictWarnings(){
@@ -347,24 +401,21 @@ function updateClassProgramConflictWarnings(){
   document.querySelectorAll('.class-program-cell.has-conflict').forEach(cell=>cell.classList.remove('has-conflict'));
   const day=getEl('classProgramDay')?.value||window.settingsProgramDay||schoolDays()[0]||'';
   const issues=[];
+  const rows=[...document.querySelectorAll('#classProgramBody .class-program-row')];
   for(const hour of schoolHours()){
     const used=new Map();
-    document.querySelectorAll('#classProgramBody .class-program-row').forEach(row=>{
+    rows.forEach(row=>{
       const className=cleanClassName(row.querySelector('.class-name-input')?.value||'');
-      const teacherSelect=row.querySelector(`.class-program-teacher[data-hour="${hour}"]`);
-      const cell=teacherSelect?.closest('.class-program-cell');
-      if(cell?.dataset.preserveMulti==='1') return;
-      const teacherId=teacherSelect?.value||'';
-      if(!className||!teacherId) return;
-      if(used.has(teacherId)){
-        const previous=used.get(teacherId);
-        previous.cell?.classList.add('has-conflict');
-        cell?.classList.add('has-conflict');
-        const t=teacherById(teacherId);
-        issues.push(`${teacherName(t)}: ${day} ${hour}. saat ${previous.className} ve ${className}`);
-      }else{
-        used.set(teacherId,{className,cell});
-      }
+      const entries=classProgramCellEntries(row,hour);
+      if(!className||!entries) return;
+      entries.forEach(e=>{
+        if(used.has(e.teacherId)){
+          const previous=used.get(e.teacherId);
+          previous.cell?.classList.add('has-conflict');
+          e.cell?.classList.add('has-conflict');
+          issues.push(`${teacherName(teacherById(e.teacherId))}: ${day} ${hour}. saat ${previous.className}${previous.className===className?' (aynı hücrede iki kez)':' ve '+className}`);
+        }else used.set(e.teacherId,{className,cell:e.cell});
+      });
     });
   }
   const unique=[...new Set(issues)].slice(0,6);
@@ -376,12 +427,16 @@ function updateClassProgramConflictWarnings(){
 function addClassProgramRow(){
   if(!requireSettingsAdmin()) return;
   const day=getEl('classProgramDay')?.value||window.settingsProgramDay||schoolDays()[0]||'Pazartesi';
-  getEl('classProgramBody').insertAdjacentHTML('beforeend',classProgramRow('', '', day, Date.now()));
+  document.querySelectorAll('#classProgramBody .class-program-row.mobile-active').forEach(r=>r.classList.remove('mobile-active'));
+  getEl('classProgramBody').insertAdjacentHTML('beforeend',classProgramRow('', '', day, Date.now(), ''));
+  const added=getEl('classProgramBody').lastElementChild;
+  added?.classList.add('mobile-active');            // mobilde yeni sınıf kartı hemen görünsün
+  added?.querySelector('.class-name-input')?.focus();
 }
 
 function removeSettingsRow(btn){
   if(!requireSettingsAdmin()) return;
-  const row=btn.closest('tr');
+  const row=btn.closest('tr, .settings-row');
   if(row&&confirm('Bu satır kaldırılacak. Kaydetmeden kesinleşmez.')) row.remove();
 }
 
@@ -400,55 +455,51 @@ function saveClassProgramMatrix(){
     classNames.push(className);
     maps.push({oldName,className,row});
   }
-  // Conflict check: same teacher assigned to multiple classes at same day+hour
+  // Doğrulama: aynı öğretmen aynı saatte iki yerde olamaz; ders seçilmeli; ikili hücreler ortak çift olmalı
+  const missingPairs=new Map();
   for(const hour of schoolHours()){
     const used=new Map();
     for(const item of maps){
-      const teacherSelect=item.row.querySelector(`.class-program-teacher[data-hour="${hour}"]`);
-      if(teacherSelect?.closest('.class-program-cell')?.dataset.preserveMulti==='1') continue;
-      const teacherId=teacherSelect?.value||'';
-      if(!teacherId) continue;
-      if(used.has(teacherId)){
-        showToast(`${day} ${hour}. derste aynı öğretmen birden fazla sınıfa seçilmiş.`, 'warning', 6000);
-        return;
+      const entries=classProgramCellEntries(item.row,hour);
+      if(!entries) continue;
+      for(const e of entries){
+        if(used.has(e.teacherId)){
+          showToast(`${day} ${hour}. derste ${teacherName(teacherById(e.teacherId))} birden fazla yere seçilmiş.`, 'warning', 6000);
+          return;
+        }
+        used.set(e.teacherId,item.className);
+        if(!e.subject){ showToast(`${item.className} ${hour}. derste ders seçilmemiş.`, 'warning', 5000); return; }
       }
-      used.set(teacherId,item.className);
+      if(entries.length===2){
+        const a=normalizeSubjectName(entries[0].subject,entries[0].teacherId), b=normalizeSubjectName(entries[1].subject,entries[1].teacherId);
+        if(plainKey(a)===plainKey(b)){ showToast(`${item.className} ${hour}. derste ortak ders için iki farklı ders seçin.`, 'warning', 5000); return; }
+        if(!isSharedPairDefined(a,b)) missingPairs.set([plainKey(a),plainKey(b)].sort().join('__'),[a,b]);
+      }
     }
   }
-  for(const item of maps){
-    for(const hour of schoolHours()){
-      const teacherSelect=item.row.querySelector(`.class-program-teacher[data-hour="${hour}"]`);
-      if(teacherSelect?.closest('.class-program-cell')?.dataset.preserveMulti==='1') continue;
-      const teacherId=teacherSelect?.value||'';
-      const subject=item.row.querySelector(`.class-program-subject[data-hour="${hour}"]`)?.value||'';
-      if(teacherId&&!subject){
-        showToast(`${item.className} ${hour}. derste ders seçilmemiş.`, 'warning', 5000);
-        return;
-      }
-    }
+  if(missingPairs.size){
+    const list=[...missingPairs.values()].map(p=>`${p[0]} + ${p[1]}`).join('\n');
+    if(!confirm(`Şu ders çiftleri "Ortak Ders Çiftleri" listesinde tanımlı değil:\n\n${list}\n\nOrtak ders olarak eklensin mi?`)) return;
+    DB.settings.sharedLessonPairs=normalizeSharedLessonPairs([...(DB.settings.sharedLessonPairs||[]),...missingPairs.values()]);
   }
   maps.forEach(m=>{ if(m.oldName&&m.oldName!==m.className) DB.schedules.forEach(s=>{ if(s.className===m.oldName) s.className=m.className; }); });
   const preservedSchedules=[];
   maps.forEach(m=>{
     schoolHours().forEach(hour=>{
-      const teacherSelect=m.row.querySelector(`.class-program-teacher[data-hour="${hour}"]`);
-      if(teacherSelect?.closest('.class-program-cell')?.dataset.preserveMulti!=='1') return;
+      if(classProgramCellEntries(m.row,hour)!==null) return;
       classProgramSlotItems(m.className,day,hour).forEach(s=>preservedSchedules.push({...s}));
     });
   });
   const allowed=new Set(classNames), oldSet=new Set(oldClasses);
   DB.schedules=DB.schedules.filter(s=>!(oldSet.has(s.className)&&!allowed.has(s.className)));
-  // Remove existing entries for this day for all managed classes
+  // Yönetilen sınıfların seçili gündeki kayıtları yeniden yazılır
   DB.schedules=DB.schedules.filter(s=>!(allowed.has(s.className)&&s.day===day));
   maps.forEach(m=>{
     schoolHours().forEach(hour=>{
-      const teacherSelect=m.row.querySelector(`.class-program-teacher[data-hour="${hour}"]`);
-      if(teacherSelect?.closest('.class-program-cell')?.dataset.preserveMulti==='1') return;
-      const teacherId=teacherSelect?.value||'';
-      if(!teacherId) return;
-      const subject=m.row.querySelector(`.class-program-subject[data-hour="${hour}"]`)?.value||'';
+      const entries=classProgramCellEntries(m.row,hour);
+      if(!entries) return;
       const time=lessonTimeByHour(hour);
-      DB.schedules.push({id:uid('s'),teacherId,className:m.className,subject:normalizeSubjectName(subject, teacherId),day,hour,startTime:time?.start||'',endTime:time?.end||'',note:''});
+      entries.forEach(e=>DB.schedules.push({id:uid('s'),teacherId:e.teacherId,className:m.className,subject:normalizeSubjectName(e.subject, e.teacherId),day,hour,startTime:time?.start||'',endTime:time?.end||'',note:''}));
     });
   });
   DB.schedules.push(...preservedSchedules);
@@ -458,32 +509,107 @@ function saveClassProgramMatrix(){
   showToast('Ders programı hızlı düzenleme kaydedildi.','success');
 }
 
+/* ── Dersler ve Kısaltmalar ───────────────────────────────────
+   Liste ders programından ve öğretmenlerin "verdiği dersler" alanından otomatik çıkarılır.
+   Sistemde kullanılmayan dersler listede gösterilmez ve Kaydet ile kalıcı olarak kaldırılır.
+   Kısaltmalar birbirinden ayırt edilebilir (benzersiz) olmalıdır. */
+function usedSubjectCounts(){
+  const map=new Map();
+  const add=(raw,teacherId,hours)=>{
+    const name=normalizeSubjectName(raw,teacherId), key=plainKey(name);
+    if(!key) return;
+    const item=map.get(key)||{name,hours:0};
+    item.hours+=hours;
+    map.set(key,item);
+  };
+  DB.schedules.forEach(sc=>add(sc.subject,sc.teacherId,1));
+  DB.teachers.forEach(t=>(t.subjects||[]).forEach(x=>add(x,t.id,0)));
+  return map;
+}
+function usedSubjectNames(){ return [...usedSubjectCounts().values()].map(x=>x.name); }
+
+// Benzersiz kısaltma üretir: mevcut kod → ad baş harfleri → ilk 3..6 harf → sayı eki
+function uniqueSubjectCode(name,usedCodes,preferred=''){
+  const up=String(name||'').replace(/\s+/g,' ').trim().toLocaleUpperCase('tr-TR');
+  const letters=up.replace(/[^A-ZÇĞİÖŞÜ0-9]/g,'');
+  const words=up.split(' ').filter(Boolean);
+  const initials=words.map(w=>w[0]).join('');
+  const catalogCode=subjectInfo(name)?.code||'';
+  const cands=[preferred,catalogCode,words.length>1?initials:'',letters.slice(0,3),letters.slice(0,4),letters.slice(0,5),letters.slice(0,6),letters].map(x=>String(x||'').toLocaleUpperCase('tr-TR').trim()).filter(x=>x.length>=2);
+  for(const c of cands) if(!usedCodes.has(c)) return c;
+  const base=cands[0]||letters.slice(0,3)||'DERS';
+  let n=2; while(usedCodes.has(base+n)) n++;
+  return base+n;
+}
+
 function buildSubjectSettings(){
-  const rows=(DB.settings.subjects||subjectSettings()).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'tr')).map((item,i)=>subjectSettingsRow(item,i)).join('');
-  return `<div class="settings-editor"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addSubjectSettingsRow()">Ders Ekle</button><button class="btn btn-sm btn-primary" onclick="saveSubjectSettings()">Kaydet</button></div><div class="settings-editor-body"><p class="text-muted small">Çarşaf program ve sınıf/öğretmen özetlerinde kullanılan ders adları ve kısa kodlar burada tutulur.</p><div class="settings-table-scroll"><table class="table settings-matrix mb-0 subject-settings-table"><thead><tr><th>Ders Adı</th><th>Kısaltma</th><th class="no-print">İşlem</th></tr></thead><tbody id="subjectSettingsBody">${rows}</tbody></table></div></div></div>`;
+  const stored=new Map(subjectSettings().map(x=>[x.key||plainKey(x.name),x]));
+  const used=usedSubjectCounts();
+  const usedCodes=new Set();
+  const items=[...used.entries()].sort((a,b)=>a[1].name.localeCompare(b[1].name,'tr')).map(([key,u])=>{
+    const saved=stored.get(key);
+    const code=uniqueSubjectCode(u.name,usedCodes,saved?.code||'');
+    usedCodes.add(code);
+    return {name:u.name,code,hours:u.hours};
+  });
+  const unused=[...stored.keys()].filter(k=>!used.has(k)).length;
+  const rows=items.map((item,i)=>subjectSettingsRow(item,i)).join('');
+  return `<div class="settings-editor settings-centered"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addSubjectSettingsRow()"><i class="fas fa-plus me-1"></i>Ders Ekle</button><button class="btn btn-sm btn-outline-secondary" onclick="autoFixSubjectCodes()"><i class="fas fa-wand-magic-sparkles me-1"></i>Kısaltmaları Düzenle</button><button class="btn btn-sm btn-primary" onclick="saveSubjectSettings()"><i class="fas fa-floppy-disk me-1"></i>Kaydet</button></div>
+    <div class="settings-editor-body"><p class="text-muted small">Ders listesi <strong>ders programından otomatik</strong> alınır; çarşaf ve özetlerde görünen kısaltmalar burada belirlenir. Her kısaltma benzersiz olmalıdır.${unused?` <span class="settings-note-warn"><i class="fas fa-broom me-1"></i>Sistemde kullanılmayan ${unused} ders listede yok; <strong>Kaydet</strong> ile kalıcı olarak kaldırılır.</span>`:''}</p>
+    <div id="subjectSettingsBody" class="settings-rows">${rows||'<div class="empty-state"><span>Ders programında ders bulunmuyor. "Ders Ekle" ile elle ekleyebilirsiniz.</span></div>'}</div></div></div>`;
 }
 
 function subjectSettingsRow(item,index){
-  return `<tr class="subject-settings-row" data-row="${index}"><td><input class="form-control form-control-sm subject-name-input" value="${escapeHtml(item.name||'')}" placeholder="Ders adı"></td><td><input class="form-control form-control-sm subject-code-input" value="${escapeHtml(item.code||'')}" placeholder="Kısaltma"></td><td class="no-print"><button class="btn btn-sm btn-outline-danger" onclick="removeSettingsRow(this)">Sil</button></td></tr>`;
+  return `<div class="settings-row subject-settings-row" data-row="${index}"><div class="settings-row-field settings-row-grow"><label class="settings-row-label">Ders</label><input class="form-control form-control-sm subject-name-input" value="${escapeHtml(item.name||'')}" placeholder="Ders adı"></div><div class="settings-row-field settings-row-code"><label class="settings-row-label">Kısaltma</label><input class="form-control form-control-sm subject-code-input" value="${escapeHtml(item.code||'')}" placeholder="Kod" maxlength="10" oninput="markDuplicateSubjectCodes()"></div>${item.hours!=null?`<span class="settings-row-meta" title="Haftalık ders saati">${item.hours} saat</span>`:''}<button class="btn btn-sm btn-outline-danger settings-row-del no-print" onclick="removeSettingsRow(this)" aria-label="Sil"><i class="fas fa-trash"></i><span class="d-none d-sm-inline ms-1">Sil</span></button></div>`;
 }
 
 function addSubjectSettingsRow(){
   if(!requireSettingsAdmin()) return;
-  getEl('subjectSettingsBody').insertAdjacentHTML('beforeend',subjectSettingsRow({name:'',code:''},Date.now()));
+  const body=getEl('subjectSettingsBody');
+  body.querySelector('.empty-state')?.remove();
+  body.insertAdjacentHTML('beforeend',subjectSettingsRow({name:'',code:'',hours:null},Date.now()));
+  body.lastElementChild?.querySelector('input')?.focus();
+}
+
+function markDuplicateSubjectCodes(){
+  const inputs=[...document.querySelectorAll('#subjectSettingsBody .subject-code-input')];
+  const count=new Map();
+  inputs.forEach(i=>{ const k=i.value.trim().toLocaleUpperCase('tr-TR'); if(k) count.set(k,(count.get(k)||0)+1); });
+  inputs.forEach(i=>{ const k=i.value.trim().toLocaleUpperCase('tr-TR'); i.classList.toggle('is-invalid',!!k&&count.get(k)>1); });
+}
+
+// Tüm kısaltmaları benzersiz ve anlaşılır olacak şekilde yeniden üretir (çakışanlar uzatılır)
+function autoFixSubjectCodes(){
+  if(!requireSettingsAdmin()) return;
+  const rows=[...document.querySelectorAll('#subjectSettingsBody .subject-settings-row')];
+  const used=new Set();
+  rows.forEach(row=>{
+    const name=row.querySelector('.subject-name-input').value.trim();
+    const input=row.querySelector('.subject-code-input');
+    if(!name) return;
+    const cur=input.value.trim().toLocaleUpperCase('tr-TR');
+    const code=uniqueSubjectCode(name,used,cur);
+    input.value=code; used.add(code);
+  });
+  markDuplicateSubjectCodes();
+  showToast('Kısaltmalar benzersiz olacak şekilde düzenlendi. Kaydetmeyi unutmayın.','info',4000);
 }
 
 function saveSubjectSettings(){
   if(!requireSettingsAdmin()) return;
   const rows=[...document.querySelectorAll('#subjectSettingsBody .subject-settings-row')];
-  const subjects=[], keys=new Set();
+  const subjects=[], keys=new Set(), codes=new Map();
   for(const row of rows){
     const name=row.querySelector('.subject-name-input').value.replace(/\s+/g,' ').trim();
     const code=row.querySelector('.subject-code-input').value.replace(/\s+/g,' ').trim().toLocaleUpperCase('tr-TR');
     if(!name) continue;
     const key=plainKey(name);
-    if(keys.has(key)){ showToast('Aynı ders adı iki kez yazılmış.','warning'); return; }
+    if(keys.has(key)){ showToast(`"${name}" iki kez yazılmış.`,'warning'); return; }
     keys.add(key);
-    subjects.push({name,code:code||subjectCode(name)});
+    const finalCode=code||subjectCode(name);
+    if(codes.has(finalCode)){ showToast(`"${finalCode}" kısaltması hem "${codes.get(finalCode)}" hem "${name}" için kullanılmış. "Kısaltmaları Düzenle" ile düzeltin.`,'warning',6000); markDuplicateSubjectCodes(); return; }
+    codes.set(finalCode,name);
+    subjects.push({name,code:finalCode});
   }
   if(!subjects.length){ showToast('En az bir ders tanımlı olmalı.','warning'); return; }
   DB.settings.subjects=subjects;
@@ -493,47 +619,58 @@ function saveSubjectSettings(){
   showToast('Ders ve kısaltma listesi kaydedildi.','success');
 }
 
-function buildSharedLessonSettings(){
-  const pairs=(DB.settings.sharedLessonPairs||[]);
+/* ── Ortak Ders Çiftleri ──────────────────────────────────────
+   Aynı sınıfta aynı saatte birlikte işlenen ders çiftleri (ör. Müzik + Resim). Çakışma uyarısı üretmez.
+   Ders Programı Hızlı Düzenleme'de bir hücreye "Ortak" ekleyerek bu çiftler yerleştirilir. */
+function sharedSubjectOptions(selected=''){
   const subjects=subjectSettings().sort((a,b)=>a.name.localeCompare(b.name,'tr'));
-  const baseOpts=subjects.map(s=>`<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-  const rows=pairs.map((pair,i)=>sharedLessonRow(pair,i,baseOpts)).join('');
-  return `<div class="settings-editor"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addSharedLessonRow()">Çift Ekle</button><button class="btn btn-sm btn-primary" onclick="saveSharedLessonSettings()">Kaydet</button></div><div class="settings-editor-body"><p class="text-muted small">Aynı sınıfta aynı saatte birlikte işlenen ders çiftleri. Bu çiftler çakışma uyarısı üretmez.</p><div class="settings-table-scroll"><table class="table settings-matrix mb-0 shared-lessons-table"><thead><tr><th>1. Ders</th><th style="width:28px"></th><th>2. Ders</th><th class="no-print" style="width:56px">İşlem</th></tr></thead><tbody id="sharedLessonBody">${rows||`<tr id="sharedLessonEmpty"><td colspan="4" class="text-muted text-center py-3">Henüz ortak ders çifti eklenmedi.</td></tr>`}</tbody></table></div></div></div>`;
+  const key=plainKey(selected);
+  return '<option value="">— Ders seçin —</option>'+subjects.map(s=>`<option value="${escapeHtml(s.name)}"${plainKey(s.name)===key?' selected':''}>${escapeHtml(s.name)}</option>`).join('');
 }
 
-function sharedLessonRow(pair,index,baseOpts){
-  if(!baseOpts){
-    const subjects=subjectSettings().sort((a,b)=>a.name.localeCompare(b.name,'tr'));
-    baseOpts=subjects.map(s=>`<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-  }
-  const mkSel=(val,cls)=>`<select class="form-select form-select-sm ${cls}"><option value="">— Ders seçin —</option>${baseOpts.replace(`value="${escapeHtml(val)}"`,`value="${escapeHtml(val)}" selected`)}</select>`;
-  return `<tr class="shared-lesson-row" data-row="${index}"><td>${mkSel(pair[0]||'','shared-subject-1')}</td><td class="text-center text-muted fw-bold">+</td><td>${mkSel(pair[1]||'','shared-subject-2')}</td><td class="no-print"><button class="btn btn-sm btn-outline-danger" onclick="removeSettingsRow(this)">Sil</button></td></tr>`;
+function buildSharedLessonSettings(){
+  const pairs=(DB.settings.sharedLessonPairs||[]);
+  const rows=pairs.map((pair,i)=>sharedLessonRow(pair,i)).join('');
+  return `<div class="settings-editor settings-centered"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addSharedLessonRow()"><i class="fas fa-plus me-1"></i>Çift Ekle</button><button class="btn btn-sm btn-primary" onclick="saveSharedLessonSettings()"><i class="fas fa-floppy-disk me-1"></i>Kaydet</button></div>
+    <div class="settings-editor-body"><p class="text-muted small">Aynı sınıfta aynı saatte birlikte işlenen ders çiftleri. Bu çiftler çakışma uyarısı üretmez. Satırı silip <strong>Kaydet</strong>'e bastığınızda kalıcı olarak kaldırılır.</p>
+    <div id="sharedLessonBody" class="settings-rows">${rows||'<div id="sharedLessonEmpty" class="empty-state"><span>Henüz ortak ders çifti yok.</span></div>'}</div></div></div>`;
+}
+
+function sharedLessonRow(pair,index){
+  return `<div class="settings-row shared-lesson-row" data-row="${index}"><div class="settings-row-field settings-row-grow"><select class="form-select form-select-sm shared-subject-1">${sharedSubjectOptions(pair[0]||'')}</select></div><span class="settings-row-plus">+</span><div class="settings-row-field settings-row-grow"><select class="form-select form-select-sm shared-subject-2">${sharedSubjectOptions(pair[1]||'')}</select></div><button class="btn btn-sm btn-outline-danger settings-row-del no-print" onclick="removeSettingsRow(this)" aria-label="Sil"><i class="fas fa-trash"></i><span class="d-none d-sm-inline ms-1">Sil</span></button></div>`;
 }
 
 function addSharedLessonRow(){
   if(!requireSettingsAdmin()) return;
   const body=getEl('sharedLessonBody');
-  const empty=getEl('sharedLessonEmpty'); if(empty) empty.remove();
-  const subjects=subjectSettings().sort((a,b)=>a.name.localeCompare(b.name,'tr'));
-  const baseOpts=subjects.map(s=>`<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-  body.insertAdjacentHTML('beforeend',sharedLessonRow(['',''],Date.now(),baseOpts));
+  getEl('sharedLessonEmpty')?.remove();
+  body.insertAdjacentHTML('beforeend',sharedLessonRow(['',''],Date.now()));
 }
 
 function saveSharedLessonSettings(){
   if(!requireSettingsAdmin()) return;
   const rows=[...document.querySelectorAll('#sharedLessonBody .shared-lesson-row')];
-  const pairs=[];
+  const pairs=[], seen=new Set();
   for(const row of rows){
     const a=row.querySelector('.shared-subject-1').value.trim();
     const b=row.querySelector('.shared-subject-2').value.trim();
     if(!a||!b){ showToast('Her çiftin iki dersi de dolu olmalı.','warning'); return; }
     if(plainKey(a)===plainKey(b)){ showToast('Aynı ders iki kez yazılamaz.','warning'); return; }
+    const key=[plainKey(a),plainKey(b)].sort().join('__');
+    if(seen.has(key)){ showToast(`"${a} + ${b}" çifti iki kez yazılmış.`,'warning'); return; }
+    seen.add(key);
     pairs.push([a,b]);
   }
   DB.settings.sharedLessonPairs=pairs;
   saveDB();
   renderSettings();
-  showToast('Ortak ders çiftleri kaydedildi.','success');
+  showToast(`Ortak ders çiftleri kaydedildi (${DB.settings.sharedLessonPairs.length} çift).`,'success');
+}
+
+// Bir ders çifti ortak ders olarak tanımlı mı?
+function isSharedPairDefined(a,b){
+  const key=[plainKey(a),plainKey(b)].sort().join('__');
+  return (DB.settings.sharedLessonPairs||[]).some(p=>[plainKey(p[0]),plainKey(p[1])].sort().join('__')===key);
 }
 
 function teacherSelectOptions(selected='', emptyLabel='Seçiniz'){
@@ -924,6 +1061,30 @@ function backToTeacherImportWizard(){
   _tiRenderWizardStep();
   bootstrap.Modal.getOrCreateInstance(getEl('teacherImportWizardModal')).show();
 }
+function downloadTeacherTemplate(){
+  if(!window.XLSX){ showToast('Şablon üretmek için XLSX kütüphanesi gerekir.','warning'); return; }
+  const header=['ÖĞRETMEN NO','ADI','SOYADI','BRANŞI','SINIFI','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ'];
+  const rows=[
+    [1,'Ayşe','YILMAZ','Matematik','9A','Satranç','','Cuma','Salı','Bahçe'],
+    ['','Mehmet','DEMİR','Fizik','','','TÜBİTAK 4006','','','']
+  ];
+  const ws=XLSX.utils.aoa_to_sheet([header,...rows]);
+  ws['!cols']=[13,14,14,18,8,18,18,10,12,14].map(w=>({wch:w}));
+  const help=XLSX.utils.aoa_to_sheet([
+    ['Alan','Açıklama'],
+    ['ÖĞRETMEN NO','İsteğe bağlı. Doluysa o numaralı öğretmen güncellenir; boşsa yeni öğretmen eklenir ve sıradaki numara verilir.'],
+    ['ADI / SOYADI / BRANŞI','Zorunlu.'],
+    ['SINIFI','Sınıf rehber öğretmeni olduğu sınıf (örn. 10B).'],
+    ['KULÜP / PROJE','Birden fazlaysa virgülle ayırın.'],
+    ['BOŞ GÜN / NÖBET GÜNÜ','Ayarlar > Günler bölümündeki gün adlarından biri.']
+  ]);
+  help['!cols']=[{wch:24},{wch:100}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Öğretmenler');
+  XLSX.utils.book_append_sheet(wb,help,'Açıklama');
+  XLSX.writeFile(wb,'ogretmen-aktarim-sablonu.xlsx');
+}
+
 function downloadScheduleTemplate(){
   if(!window.XLSX){ showToast('Şablon üretmek için XLSX kütüphanesi gerekir.','warning'); return; }
   const example=[{
@@ -1078,6 +1239,23 @@ function exportToExcel(){
   const stamp=new Date().toISOString().slice(0,10);
   const schoolName=DB.settings?.schoolName||'Okul';
   const wb=XLSX.utils.book_new();
+  const addSheet=(rows,name,cols)=>{
+    const ws=XLSX.utils.aoa_to_sheet(rows);
+    if(cols) ws['!cols']=cols.map(w=>({wch:w}));
+    XLSX.utils.book_append_sheet(wb,ws,name);
+  };
+
+  // ── 0. Sayfa: Genel ──
+  addSheet([
+    ['Alan','Değer'],
+    ['Okul',schoolName],
+    ['Dışa aktarma tarihi',new Date().toLocaleString('tr-TR')],
+    ['Sürüm',window.OBS_APP_VERSION||''],
+    ['Öğretmen sayısı',DB.teachers.length],
+    ['Ders kaydı sayısı',DB.schedules.length],
+    ['Görev sayısı',allTaskRows().length],
+    ['Sınıf sayısı',(DB.settings.classes||[]).length]
+  ],'Genel',[24,36]);
 
   // ── 1. Sayfa: Öğretmen Bilgileri ──
   const teacherHeaders=['Ad','Soyad','Öğretmen No','Branş','Rol','Sınıf Öğretmenliği','Kulüp','Proje','Nöbet Günü','Nöbet Yeri','Boş Gün','Program Notu','Verdiği Dersler'];
@@ -1132,30 +1310,44 @@ function exportToExcel(){
   XLSX.utils.book_append_sheet(wb,wsSchedule,'Ders Programı');
 
   // ── 3. Sayfa: Görevler ──
-  const taskHeaders=['Ad Soyad','Öğretmen No','Branş','Görev Türü','Görev Başlığı','Açıklama','Detay','Başlangıç','Bitiş'];
-  const taskRows=[...DB.tasks].sort((a,b)=>{
-    const ta=teacherById(a.teacherId), tb=teacherById(b.teacherId);
-    return teacherName(ta).localeCompare(teacherName(tb),'tr');
-  }).map(task=>{
-    const t=teacherById(task.teacherId);
-    return [
-      t?teacherName(t):'',
-      t?.no||'',
-      t?.branch||'',
-      task.kind||'',
-      task.title||'',
-      task.description||'',
-      task.details||'',
-      task.startDate||'',
-      task.endDate||''
-    ];
+  const taskHeaders=['Ad Soyad','Öğretmen No','Branş','Görev Türü','Görev','Üyelik','Başlangıç','Bitiş','Açıklama'];
+  const taskRows=allTaskRows().sort(taskRowsCompare).map(row=>{
+    const t=teacherById(row.teacherId);
+    return [t?teacherName(t):'',t?.no||'',t?.branch||'',row.kind||'',row.title||'',row.role||'',row.startDate||'',row.endDate||'',row.description||''];
   });
   const wsTasks=XLSX.utils.aoa_to_sheet([taskHeaders,...taskRows]);
-  wsTasks['!cols']=[{wch:20},{wch:14},{wch:16},{wch:14},{wch:24},{wch:28},{wch:32},{wch:12},{wch:12}];
+  wsTasks['!cols']=[{wch:22},{wch:13},{wch:18},{wch:26},{wch:30},{wch:12},{wch:12},{wch:12},{wch:32}];
   XLSX.utils.book_append_sheet(wb,wsTasks,'Görevler');
 
+  // ── 4. Sayfa: Nöbet Düzeni (nöbet yeri × gün) ──
+  const dutyDays=schoolDays();
+  const dutyRows=dutyPlaceList().map(place=>[place,...dutyDays.map(day=>{
+    const t=DB.teachers.find(x=>x.dutyDay===day&&dutyPlaceKey(x.dutyPlace)===dutyPlaceKey(place));
+    return t?teacherName(t):'';
+  })]);
+  addSheet([['Nöbet Yeri',...dutyDays],...dutyRows],'Nöbet Düzeni',[24,...dutyDays.map(()=>22)]);
+
+  // ── 5. Sayfa: Sınıflar ──
+  const classRows=sortedClassList(DB.settings.classes||CLASS_LIST).map(cls=>{
+    const adv=DB.teachers.find(t=>cleanClassName(t.classAdvisor)===cls);
+    return [cls,classGrade(cls)||'',adv?teacherName(adv):'',adv?.no||'',DB.schedules.filter(sc=>sc.className===cls).length];
+  });
+  addSheet([['Sınıf','Seviye','Sınıf Rehber Öğretmeni','Öğretmen No','Haftalık Ders Kaydı'],...classRows],'Sınıflar',[10,10,28,14,18]);
+
+  // ── 6. Sayfa: Günler ve Saatler ──
+  const timeRows=schoolHours().map(h=>{ const t=lessonTimeByHour(h); return [Number(h),t?.start||'',t?.end||'']; });
+  addSheet([['Gün'],...schoolDays().map(d=>[d]),[],['Ders Saati','Başlangıç','Bitiş'],...timeRows],'Günler ve Saatler',[16,12,12]);
+
+  // ── 7. Sayfa: Dersler ve Kısaltmalar ──
+  const subjectCounts=usedSubjectCounts();
+  const subjectRows=subjectSettings().sort((a,b)=>a.name.localeCompare(b.name,'tr')).map(x=>[x.name,x.code,subjectCounts.get(x.key||plainKey(x.name))?.hours||0]);
+  addSheet([['Ders','Kısaltma','Haftalık Ders Saati'],...subjectRows],'Dersler ve Kısaltmalar',[30,12,18]);
+
+  // ── 8. Sayfa: Ortak Ders Çiftleri ──
+  addSheet([['Ders 1','Ders 2'],...(DB.settings.sharedLessonPairs||[]).map(p=>[p[0],p[1]])],'Ortak Ders Çiftleri',[28,28]);
+
   XLSX.writeFile(wb,`ogretmen-${stamp}.xlsx`);
-  showToast(`Excel indirildi. ${DB.teachers.length} öğretmen · ${DB.schedules.length} ders · ${DB.tasks.length} görev`,'success');
+  showToast(`Excel indirildi. ${DB.teachers.length} öğretmen · ${DB.schedules.length} ders · ${taskRows.length} görev`,'success');
 }
 
 function importBackup(e){
@@ -1543,11 +1735,11 @@ function importTaskFileWizard(e) {
   r.onerror = () => { showImportResult('Görev dosyası okunamadı',['Dosyayı yeniden seçip deneyin.'],'danger'); e.target.value = ''; };
   r.onload = ev => {
     try {
-      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', raw: false });
+      const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array', raw: false, cellDates: true });
       let sheet = null;
       for (const sn of wb.SheetNames) { const s = wb.Sheets[sn]; if (s && s['!ref']) { sheet = s; break; } }
       if (!sheet) throw new Error('Dosyada dolu sayfa bulunamadı.');
-      _taskIExcelData = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false });
+      _taskIExcelData = XLSX.utils.sheet_to_json(sheet, { defval: '', raw: false, dateNF: 'yyyy-mm-dd' });
       if (!_taskIExcelData.length) throw new Error('Sayfada veri satırı bulunamadı.');
       const range = XLSX.utils.decode_range(sheet['!ref']);
       _taskIHeaders = [];
@@ -1570,10 +1762,12 @@ function importTaskFileWizard(e) {
   r.readAsArrayBuffer(f);
 }
 
-function _taskIGuess(label) {
-  const norm = s => s.toLocaleLowerCase('tr-TR').replace(/[\s\.\-_]+/g, '');
-  const t = norm(label);
-  return _taskIHeaders.find(col => norm(col) === t || norm(col).includes(t)) || '';
+function _taskIGuess(...labels) {
+  const norm = x => String(x).toLocaleLowerCase('tr-TR').replace(/[\s\.\-_]+/g, '');
+  const wanted = labels.map(norm);
+  for (const w of wanted) { const hit = _taskIHeaders.find(col => norm(col) === w); if (hit) return hit; }
+  for (const w of wanted) { if (w.length > 5) { const hit = _taskIHeaders.find(col => norm(col).includes(w)); if (hit) return hit; } }
+  return '';
 }
 
 function _taskIColOpts(selected = '', allowEmpty = false) {
@@ -1590,6 +1784,10 @@ function _taskISaveStep1() {
     no:    getEl('taskIColNo')?.value    || '',
     kind:  getEl('taskIColKind')?.value  || '',
     title: getEl('taskIColTitle')?.value || '',
+    _role:  _taskIStep1Saved._role  || '',
+    _desc:  _taskIStep1Saved._desc  || '',
+    _start: _taskIStep1Saved._start || '',
+    _end:   _taskIStep1Saved._end   || '',
   };
 }
 
@@ -1616,12 +1814,13 @@ function _taskIRenderWizardStep() {
         </div>
         <div class="ti-field-row">
           <label class="ti-field-label">Görev Türü <span class="text-danger">*</span></label>
-          <select id="taskIColKind" class="form-select form-select-sm">${_taskIColOpts(s.kind || _taskIGuess('GÖREV TÜRÜ'))}</select>
+          <select id="taskIColKind" class="form-select form-select-sm">${_taskIColOpts(s.kind || _taskIGuess('GÖREV TÜRÜ', 'TÜR'))}</select>
         </div>
         <div class="ti-field-row">
-          <label class="ti-field-label">Görev Tanımı <span class="text-danger">*</span></label>
-          <select id="taskIColTitle" class="form-select form-select-sm">${_taskIColOpts(s.title || _taskIGuess('GÖREV TANIMI'))}</select>
+          <label class="ti-field-label">Görev <span class="text-danger">*</span></label>
+          <select id="taskIColTitle" class="form-select form-select-sm">${_taskIColOpts(s.title || _taskIGuess('GÖREV', 'GÖREV TANIMI', 'GÖREV ADI', 'GÖREV BAŞLIĞI'))}</select>
         </div>
+        <p class="text-muted small mb-0">Görev Türü: <em>Sınıf Rehber Öğretmenliği, Kulüp, Kurul Komisyon Üyelikleri</em> veya <em>Belirli Gün ve Haftalar</em>. "Görev" sütunu sınıf rehberliğinde sınıfı (örn. 10B), kulüpte kulüp adını, kurul/komisyonda kurul adını, belirli gün ve haftalarda gün/hafta adını içerir.</p>
       </div>`;
   } else {
     const s2 = _taskIStep1Saved;
@@ -1629,26 +1828,26 @@ function _taskIRenderWizardStep() {
       <div class="ti-section">
         <div class="ti-section-head"><i class="fas fa-sliders-h me-1"></i> İsteğe Bağlı Alanlar <span class="ti-section-sub">Boş bırakılanlar atlanır</span></div>
         <div class="ti-field-row">
-          <label class="ti-field-label">Açıklamalar</label>
-          <select id="taskIColDesc" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._desc || _taskIGuess('AÇIKLAMALAR'), true)}</select>
+          <label class="ti-field-label">Üyelik <span class="text-muted small">(Kurul/Komisyon: Başkan, Asıl Üye, Yedek Üye)</span></label>
+          <select id="taskIColRole" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._role || _taskIGuess('ÜYELİK', 'ÜYELİK TÜRÜ', 'ROL'), true)}</select>
         </div>
         <div class="ti-field-row">
-          <label class="ti-field-label">Ayrıntılar</label>
-          <select id="taskIColDetails" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._details || _taskIGuess('AYRINTILAR'), true)}</select>
+          <label class="ti-field-label">Başlangıç Tarihi <span class="text-muted small">(Belirli Gün ve Haftalar)</span></label>
+          <select id="taskIColStart" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._start || _taskIGuess('BAŞLANGIÇ', 'BAŞLANGIÇ TARİHİ', 'TARİH'), true)}</select>
         </div>
         <div class="ti-field-row">
-          <label class="ti-field-label">Başlangıç Tarihi</label>
-          <select id="taskIColStart" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._start || _taskIGuess('BAŞLANGIÇ'), true)}</select>
+          <label class="ti-field-label">Bitiş Tarihi <span class="text-muted small">(Belirli Gün ve Haftalar)</span></label>
+          <select id="taskIColEnd" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._end || _taskIGuess('BİTİŞ', 'BİTİŞ TARİHİ'), true)}</select>
         </div>
         <div class="ti-field-row">
-          <label class="ti-field-label">Bitiş Tarihi</label>
-          <select id="taskIColEnd" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._end || _taskIGuess('BİTİŞ'), true)}</select>
+          <label class="ti-field-label">Açıklama</label>
+          <select id="taskIColDesc" class="form-select form-select-sm">${_taskIColOpts(_taskIStep1Saved._desc || _taskIGuess('AÇIKLAMA', 'AÇIKLAMALAR'), true)}</select>
         </div>
         <div class="ti-field-row">
           <label class="ti-field-label">İçe Aktarma Modu</label>
           <select id="taskIMode" class="form-select form-select-sm">
-            <option value="append">Mevcut görevlere ekle</option>
-            <option value="replace">Tümünü sil ve yeniden yükle</option>
+            <option value="append">Ekle / güncelle (mevcutlar korunur)</option>
+            <option value="replace">Dosyadaki görev türlerini silip yeniden yükle</option>
           </select>
         </div>
       </div>`;
@@ -1675,8 +1874,8 @@ function taskIWizardNav(dir) {
   }
   if (_taskIWizardStep === 1 && dir === -1) {
     // Adım 2 değerlerini sakla (geri dönüldüğünde kaybolmasın)
+    _taskIStep1Saved._role    = getEl('taskIColRole')?.value    || '';
     _taskIStep1Saved._desc    = getEl('taskIColDesc')?.value    || '';
-    _taskIStep1Saved._details = getEl('taskIColDetails')?.value || '';
     _taskIStep1Saved._start   = getEl('taskIColStart')?.value   || '';
     _taskIStep1Saved._end     = getEl('taskIColEnd')?.value     || '';
   }
@@ -1684,89 +1883,106 @@ function taskIWizardNav(dir) {
   _taskIRenderWizardStep();
 }
 
+// Dosyadaki türler: önce standart türler, sonra diğerleri (alfabetik)
+function taskKindsOf(items) {
+  const kinds = [...new Set(items.map(i => i.kind))];
+  return kinds.sort(taskKindCompare);
+}
+
 function processTaskImport() {
-  // Adım 2 sütunlarını oku
-  const colNo      = _taskIStep1Saved.no;
-  const colKind    = _taskIStep1Saved.kind;
-  const colTitle   = _taskIStep1Saved.title;
-  const colDesc    = getEl('taskIColDesc')?.value    || '';
-  const colDetails = getEl('taskIColDetails')?.value || '';
-  const colStart   = getEl('taskIColStart')?.value   || '';
-  const colEnd     = getEl('taskIColEnd')?.value     || '';
-  const mode       = getEl('taskIMode')?.value       || 'append';
+  const colNo    = _taskIStep1Saved.no;
+  const colKind  = _taskIStep1Saved.kind;
+  const colTitle = _taskIStep1Saved.title;
+  const colRole  = getEl('taskIColRole')?.value  || '';
+  const colStart = getEl('taskIColStart')?.value || '';
+  const colEnd   = getEl('taskIColEnd')?.value   || '';
+  const colDesc  = getEl('taskIColDesc')?.value  || '';
+  const mode     = getEl('taskIMode')?.value     || 'append';
+
+  const cell = (row, col) => col ? String(row[col] ?? '').trim() : '';
+  // Tarih: YYYY-MM-DD, GG.AA.YYYY, GG/AA/YYYY veya Excel seri numarası → YYYY-MM-DD
+  const ymd = (y, m, d) => {
+    y = Number(y); m = Number(m); d = Number(d);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d)
+      ? { ok: true, value: `${String(y).padStart(4,'0')}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}` } : { ok: false };
+  };
+  const parseDate = raw => {
+    const v = String(raw ?? '').trim();
+    if (!v) return { ok: true, value: '' };
+    let m = v.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);
+    if (m) return ymd(m[3], m[2], m[1]);
+    m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return ymd(m[1], m[2], m[3]);
+    if (/^\d{5}$/.test(v)) { const dt = new Date(Math.round((Number(v) - 25569) * 86400000)); return ymd(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()); }
+    return { ok: false };
+  };
 
   const items = [], errors = [];
+  const advisorClass = new Map(), advisorTeacher = new Set();
 
   _taskIExcelData.forEach((row, idx) => {
     const line = idx + 2;
-    const rawNo    = String(row[colNo]    || '').trim();
-    const rawKind  = String(row[colKind]  || '').trim();
-    const rawTitle = String(row[colTitle] || '').trim();
-
-    if (!rawNo)              { errors.push(`${line}. satır: Öğretmen No boş.`); return; }
+    const rawNo   = cell(row, colNo);
+    const rawKind = cell(row, colKind);
+    const title   = cell(row, colTitle);
+    if (!rawNo && !rawKind && !title) return;               // tamamen boş satır
+    if (!rawNo)    { errors.push(`${line}. satır: Öğretmen No boş.`); return; }
     const teacherNo = teacherNoValue(rawNo);
-    if (!teacherNo)          { errors.push(`${line}. satır: Öğretmen No geçersiz (${rawNo}).`); return; }
-    if (!rawKind)            { errors.push(`${line}. satır: Görev Türü boş.`); return; }
-    if (!rawTitle)           { errors.push(`${line}. satır: Görev Tanımı boş.`); return; }
+    if (!teacherNo) { errors.push(`${line}. satır: Öğretmen No geçersiz (${rawNo}).`); return; }
+    const teacher = teacherByNo(teacherNo);
+    if (!teacher)   { errors.push(`${line}. satır: ${teacherNo} numaralı öğretmen sistemde bulunamadı.`); return; }
+    if (!rawKind)   { errors.push(`${line}. satır: Görev Türü boş.`); return; }
+    const kind = resolveTaskKind(rawKind);          // standart türler tanınır; başka her tür (Proje dışında da) olduğu gibi kabul edilir
+    if (!title)     { errors.push(`${line}. satır: Görev boş.`); return; }
 
-    // Öğretmeni numarasıyla bul
-    const teacher  = teacherByNo(teacherNo);
-    if (!teacher) { errors.push(`${line}. satır: ${teacherNo} numaralı öğretmen sistemde bulunamadı.`); return; }
-
-    // Tarih alanlarını normalize et (YYYY-MM-DD veya DD.MM.YYYY → YYYY-MM-DD)
-    const parseDate = val => {
-      const s = String(val || '').trim();
-      if (!s) return '';
-      // DD.MM.YYYY veya DD/MM/YYYY
-      const m = s.match(/^(\d{1,2})[.\/](\d{1,2})[.\/](\d{4})$/);
-      if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
-      // YYYY-MM-DD (zaten doğru)
-      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-      return s; // bilinmeyen format — olduğu gibi bırak
-    };
-
-    items.push({
-      id:          uid('g'),
-      teacherId:   teacher.id,
-      kind:        rawKind,
-      title:       rawTitle,
-      description: colDesc    ? String(row[colDesc]    || '').trim() : '',
-      details:     colDetails ? String(row[colDetails] || '').trim() : '',
-      startDate:   colStart   ? parseDate(row[colStart])              : '',
-      endDate:     colEnd     ? parseDate(row[colEnd])                : '',
-    });
+    const spec = { teacherId: teacher.id, kind, title, role: '', description: cell(row, colDesc), startDate: '', endDate: '' };
+    if (kind === TASK_KIND_COMMITTEE) {
+      const rawRole = cell(row, colRole);
+      spec.role = rawRole ? taskRoleFromText(rawRole) : 'Asıl Üye';
+      if (!spec.role) { errors.push(`${line}. satır: Üyelik anlaşılamadı (${rawRole}). Beklenen: ${TASK_ROLES.join(', ')}.`); return; }
+    } else if (!isTeacherFieldKind(kind)) {
+      spec.role = cell(row, colRole);
+    }
+    if (!isTeacherFieldKind(kind)) {
+      const a = parseDate(colStart ? row[colStart] : ''), b = parseDate(colEnd ? row[colEnd] : '');
+      if (!a.ok) { errors.push(`${line}. satır: Başlangıç tarihi geçersiz (${cell(row, colStart)}).`); return; }
+      if (!b.ok) { errors.push(`${line}. satır: Bitiş tarihi geçersiz (${cell(row, colEnd)}).`); return; }
+      spec.startDate = a.value; spec.endDate = b.value;
+    }
+    if (kind === TASK_KIND_ADVISOR) {
+      const cls = cleanClassName(title);
+      if (advisorClass.has(cls))       { errors.push(`${line}. satır: ${cls} sınıfı için dosyada ikinci bir rehber öğretmen var.`); return; }
+      if (advisorTeacher.has(teacher.id)) { errors.push(`${line}. satır: ${teacherName(teacher)} dosyada birden fazla sınıfın rehberi görünüyor.`); return; }
+      advisorClass.set(cls, teacher.id); advisorTeacher.add(teacher.id);
+    }
+    const problem = validateTaskSpec(spec, { takeOver: true });
+    if (problem) { errors.push(`${line}. satır: ${problem}`); return; }
+    items.push(spec);
   });
 
   _taskIPendingData = { items, errors, mode };
 
-  // Önizleme HTML
+  const kindsInFile = taskKindsOf(items);
   let html = `<div class="ti-preview-summary">
-    <div class="ti-preview-box ti-preview-add"><strong>${items.length}</strong><span>Eklenecek Görev</span></div>
+    <div class="ti-preview-box ti-preview-add"><strong>${items.length}</strong><span>Aktarılacak Görev</span></div>
     <div class="ti-preview-box ti-preview-err"><strong>${errors.length}</strong><span>Hatalı Satır</span></div>
-    ${mode === 'replace' ? `<div class="ti-preview-box" style="background:#fef3c7;color:#92400e"><strong>!</strong><span>Mevcut Görevler Silinecek</span></div>` : ''}
+    ${mode === 'replace' && kindsInFile.length ? `<div class="ti-preview-box" style="background:#fef3c7;color:#92400e"><strong>!</strong><span>Önce silinecek: ${escapeHtml(kindsInFile.join(', '))}</span></div>` : ''}
   </div>`;
-
+  if (kindsInFile.length) {
+    html += `<div class="chip-wrap mt-2">${kindsInFile.map(k => `<span class="soft-chip"><i class="${taskKindIcon(k)} me-1"></i>${escapeHtml(k)}: ${items.filter(i => i.kind === k).length}</span>`).join('')}</div>`;
+  }
   if (items.length) {
-    const preview = items.slice(0, 10);
-    const rows = preview.map(task => {
+    const rows = items.slice(0, 10).map(task => {
       const t = teacherById(task.teacherId);
-      return `<tr>
-        <td>${escapeHtml(teacherName(t))}</td>
-        <td>${escapeHtml(task.kind)}</td>
-        <td>${escapeHtml(task.title)}</td>
-        <td>${escapeHtml(task.description || '—')}</td>
-        <td>${escapeHtml(task.startDate || '—')}</td>
-        <td>${escapeHtml(task.endDate || '—')}</td>
-      </tr>`;
+      return `<tr><td>${escapeHtml(teacherName(t))}</td><td>${escapeHtml(task.kind)}</td><td>${escapeHtml(task.title)}</td><td>${escapeHtml(task.role || '—')}</td><td>${escapeHtml(taskDateText(task.startDate, task.endDate) || '—')}</td><td>${escapeHtml(task.description || '—')}</td></tr>`;
     }).join('');
     html += `<div class="table-responsive mt-3"><table class="table table-sm table-hover mb-0">
-      <thead><tr><th>Öğretmen</th><th>Görev Türü</th><th>Görev Tanımı</th><th>Açıklama</th><th>Başlangıç</th><th>Bitiş</th></tr></thead>
+      <thead><tr><th>Öğretmen</th><th>Görev Türü</th><th>Görev</th><th>Rol / Üyelik</th><th>Tarih</th><th>Açıklama</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>`;
-    if (items.length > 10)
-      html += `<p class="text-muted small mt-2">İlk 10 kayıt gösteriliyor; toplamda ${items.length} görev işlenecek.</p>`;
+    if (items.length > 10) html += `<p class="text-muted small mt-2">İlk 10 kayıt gösteriliyor; toplamda ${items.length} görev işlenecek.</p>`;
   }
-
   if (errors.length) {
     html += `<div class="table-responsive mt-3"><table class="table table-sm mb-0">
       <thead><tr><th>Hata</th></tr></thead>
@@ -1785,17 +2001,25 @@ function confirmTaskImport() {
   if (!_taskIPendingData) { cancelTaskImport(); return; }
   const { items, errors, mode } = _taskIPendingData;
   if (errors.length && !confirm(`${errors.length} hatalı satır var. Hatasız ${items.length} görev yine de aktarılsın mı?`)) return;
-  if (mode === 'replace') {
-    if (!confirm('Mevcut tüm görevler silinecek ve yeniden yüklenecek. Devam edilsin mi?')) return;
-    DB.tasks = [];
+  const kindsInFile = taskKindsOf(items);
+  if (mode === 'replace' && kindsInFile.length) {
+    if (!confirm(`Şu türlerdeki mevcut kayıtlar silinip dosyadakiler yüklenecek: ${kindsInFile.join(', ')}. Devam edilsin mi?`)) return;
+    if (kindsInFile.includes(TASK_KIND_ADVISOR)) DB.teachers.forEach(t => { t.classAdvisor = ''; });
+    Object.entries(TASK_LIST_FIELDS).forEach(([kind, field]) => { if (kindsInFile.includes(kind)) DB.teachers.forEach(t => { t[field] = ''; }); });
+    DB.tasks = (DB.tasks || []).filter(x => !kindsInFile.includes(x.kind));
   }
   showBusyState('Görevler kaydediliyor','Görev listesi güncelleniyor.');
-  DB.tasks = DB.tasks || [];
-  items.forEach(task => DB.tasks.push(task));
+  const count = { added: 0, updated: 0, unchanged: 0 };
+  items.forEach(spec => { const r = applyTaskSpec(spec, { takeOver: true }); if (r.ok) count[r.status]++; });
   saveDB();
   renderAll();
   cancelTaskImport();
-  showImportResult('Görev içe aktarma tamamlandı',[`${items.length} görev kaydı`], 'success');
+  showImportResult('Görev içe aktarma tamamlandı',[
+    `${count.added} yeni görev`,
+    count.updated ? `${count.updated} görev güncellendi` : '',
+    count.unchanged ? `${count.unchanged} kayıt zaten aynıydı` : '',
+    ...kindsInFile.map(k => `${k}: ${items.filter(i => i.kind === k).length}`)
+  ].filter(Boolean), 'success');
 }
 
 function cancelTaskImport() {
@@ -1817,17 +2041,33 @@ function backToTaskImportWizard() {
 
 function downloadTaskTemplate() {
   if (!window.XLSX) { showToast('Şablon üretmek için XLSX kütüphanesi gerekir.', 'warning'); return; }
-  const example = [{
-    'ÖĞRETMEN NO': '',
-    'GÖREV TÜRÜ': 'Kulüp',
-    'GÖREV TANIMI': 'Satranç Kulübü Danışmanlığı',
-    'AÇIKLAMALAR': '',
-    'AYRINTILAR': '',
-    'BAŞLANGIÇ': '2025-09-01',
-    'BİTİŞ': '2026-06-30',
-  }];
+  const header = ['ÖĞRETMEN NO', 'GÖREV TÜRÜ', 'GÖREV', 'ÜYELİK', 'BAŞLANGIÇ', 'BİTİŞ', 'AÇIKLAMA'];
+  const rows = [
+    [1, TASK_KIND_ADVISOR,  '10B',                        '',          '',           '',           ''],
+    [2, TASK_KIND_CLUB,     'Satranç Kulübü',             '',          '',           '',           ''],
+    [3, TASK_KIND_COMMITTEE,'Okul Disiplin Kurulu',       'Başkan',    '',           '',           ''],
+    [4, TASK_KIND_COMMITTEE,'Okul Disiplin Kurulu',       'Asıl Üye',  '',           '',           ''],
+    [5, TASK_KIND_COMMITTEE,'Satın Alma Komisyonu',       'Yedek Üye', '',           '',           ''],
+    [6, TASK_KIND_DAYS,     'Öğretmenler Günü',           '',          '2026-11-24', '2026-11-24', 'Kutlama programı'],
+    [7, TASK_KIND_DAYS,     'Kütüphane Haftası',          '',          '2027-03-22', '2027-03-28', ''],
+    [8, TASK_KIND_PROJECT,  'TÜBİTAK 4006 Bilim Fuarı',   '',          '',           '',           ''],
+    [9, TASK_KIND_ZUMRE,    'Matematik Zümresi',          'Başkan',    '',           '',           ''],
+    [10,'Sınav Görevi',     'LGS Deneme Sınavı',          'Gözetmen',  '2027-01-16', '2027-01-16', 'Kendi türünüzü yazabilirsiniz']
+  ];
+  const ws = XLSX.utils.aoa_to_sheet([header, ...rows]);
+  ws['!cols'] = [{wch:13},{wch:28},{wch:28},{wch:12},{wch:12},{wch:12},{wch:30}];
+  const help = XLSX.utils.aoa_to_sheet([
+    ['Alan', 'Açıklama'],
+    ['ÖĞRETMEN NO', 'Ayarlar > Öğretmen Numaraları bölümündeki numara (zorunlu).'],
+    ['GÖREV TÜRÜ', TASK_KINDS.join(' | ') + ' — bunların dışında istediğiniz bir tür adı da yazabilirsiniz (örn. Sınav Görevi, Zümre Başkanlığı).'],
+    ['GÖREV', 'Sınıf Rehber Öğretmenliği: sınıf (örn. 10B) · Kulüp: kulüp adı · Proje: proje adı · Zümre Başkanlığı: zümre adı · Kurul Komisyon Üyelikleri: kurul/komisyon adı · Belirli Gün ve Haftalar: gün/hafta adı · diğer türler: görev adı'],
+    ['ÜYELİK', 'Kurul Komisyon Üyelikleri için: ' + TASK_ROLES.join(' | ') + ' (boşsa Asıl Üye). Diğer türlerde serbest metin (rol/görevi), isteğe bağlı. Rehberlik, Kulüp ve Proje için kullanılmaz.'],
+    ['BAŞLANGIÇ / BİTİŞ', 'Belirli Gün ve Haftalar ile diğer türlerde isteğe bağlı: GG.AA.YYYY veya YYYY-AA-GG. Tek günlük görevde ikisine de aynı tarih yazılır.'],
+    ['AÇIKLAMA', 'İsteğe bağlı. Rehberlik, Kulüp ve Proje için kullanılmaz (öğretmen kartına yazılır).']
+  ]);
+  help['!cols'] = [{wch:20},{wch:110}];
   const wb = XLSX.utils.book_new();
-  const ws = XLSX.utils.json_to_sheet(example);
   XLSX.utils.book_append_sheet(wb, ws, 'Görevler');
+  XLSX.utils.book_append_sheet(wb, help, 'Açıklama');
   XLSX.writeFile(wb, 'gorev-aktarim-sablonu.xlsx');
 }

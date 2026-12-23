@@ -13,8 +13,22 @@ const LESSON_TIMES = [
   {hour:8,start:'14:40',end:'15:20'}
 ];
 const CLASS_LIST = ['9A','9B','9C','9D','10A','10B','10C','10D','11A','11B','11C','11D','12A','12B'];
+
+/* Görev türleri (ayrıntı: aşağıdaki "Görev türleri" bölümü) */
+const TASK_KIND_ADVISOR='Sınıf Rehber Öğretmenliği';
+const TASK_KIND_CLUB='Kulüp';
+const TASK_KIND_COMMITTEE='Kurul Komisyon Üyelikleri';
+const TASK_KIND_DAYS='Belirli Gün ve Haftalar';
+const TASK_KIND_PROJECT='Proje';
+const TASK_KIND_ZUMRE='Zümre Başkanlığı';
+const TASK_KINDS=[TASK_KIND_ADVISOR,TASK_KIND_CLUB,TASK_KIND_COMMITTEE,TASK_KIND_DAYS,TASK_KIND_PROJECT,TASK_KIND_ZUMRE];
+const TASK_ROLES=['Başkan','Asıl Üye','Yedek Üye'];
+const TASK_LIST_FIELDS={[TASK_KIND_CLUB]:'club',[TASK_KIND_PROJECT]:'project'};
+const TASK_KEY_PREFIX={club:'club',project:'proj'};
+const TASK_KIND_ICONS={[TASK_KIND_ADVISOR]:'fas fa-chalkboard-user',[TASK_KIND_CLUB]:'fas fa-people-group',[TASK_KIND_COMMITTEE]:'fas fa-users-gear',[TASK_KIND_DAYS]:'fas fa-calendar-day',[TASK_KIND_PROJECT]:'fas fa-diagram-project',[TASK_KIND_ZUMRE]:'fas fa-user-tie'};
+
 const CLASS_MIGRATION_VERSION = 'classes-no-12cd-v1';
-const DATA_NORMALIZATION_VERSION = 'teacher-no-v1';
+const DATA_NORMALIZATION_VERSION = 'task-kinds-v1';
 const TEACHER_FIELDS = ['ADI','SOYADI','ÖĞRETMEN NO','BRANŞI','SINIFI','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ','DERS PROGRAMI'];
 const SCHEDULE_IMPORT_FIELDS = ['SINIF','GÜN','DERS SAATİ','ÖĞRETMEN NO','ÖĞRETMEN','DERS','BAŞLANGIÇ','BİTİŞ','NOT'];
 const SUBJECT_CATALOG = [
@@ -129,10 +143,10 @@ function normalizeDB(d){
     const next=relinkTeacherId(s.teacherId);
     return next===s.teacherId?s:{...s,teacherId:next};
   }));
-  d.tasks=(Array.isArray(d.tasks)?d.tasks:[]).map(task=>{
+  d.tasks=normalizeTaskRecords((Array.isArray(d.tasks)?d.tasks:[]).map(task=>{
     const next=relinkTeacherId(task.teacherId);
     return next===task.teacherId?task:{...task,teacherId:next};
-  });
+  }),d.teachers);
   d.meta.dataNormalizationVersion=DATA_NORMALIZATION_VERSION;
   return d;
 }
@@ -198,7 +212,8 @@ function normalizeSubjectSettings(subjects){
 }
 function normalizeSharedLessonPairs(pairs){
   const list=[], seen=new Set();
-  [...DEFAULT_SHARED_LESSON_PAIRS, ...(Array.isArray(pairs)?pairs:[])].forEach(pair=>{
+  // Varsayılan çiftler yalnızca liste hiç oluşturulmamışken eklenir; kullanıcı sildikten sonra geri gelmez
+  (Array.isArray(pairs)?pairs:DEFAULT_SHARED_LESSON_PAIRS).forEach(pair=>{
     if(!Array.isArray(pair)||pair.length<2) return;
     const a=subjectInfo(pair[0])?.name || migrateSubjectName(String(pair[0]||'').replace(/\s+/g,' ').trim());
     const b=subjectInfo(pair[1])?.name || migrateSubjectName(String(pair[1]||'').replace(/\s+/g,' ').trim());
@@ -382,6 +397,182 @@ async function hydrateRemoteDB(){
     REMOTE_HYDRATE_PROMISE=null;
   }
 }
+/* ── Görev türleri ───────────────────────────────────────────
+   Dört başlık vardır:
+   1) Sınıf Rehber Öğretmenliği  → öğretmen kartındaki "Sınıfı" alanından gelir (t.classAdvisor)
+   2) Kulüp                      → öğretmen kartındaki "Kulübü" alanından gelir (t.club)
+   3) Kurul Komisyon Üyelikleri  → DB.tasks: başlık = kurul/komisyon adı, role = Başkan | Asıl Üye | Yedek Üye
+   4) Belirli Gün ve Haftalar    → DB.tasks: başlık = gün/hafta adı, startDate/endDate
+   1 ve 2 ayrıca saklanmaz; tek kaynak öğretmen kartıdır. Görev listesi ve aktarımlar hepsini birlikte gösterir. */
+function taskKindFromText(text){
+  const k=plainKey(text);
+  if(!k) return '';
+  if(/rehber|sinif ogretmen|sinif ogrt|sinif danisman/.test(k)) return TASK_KIND_ADVISOR;
+  if(/kulup/.test(k)) return TASK_KIND_CLUB;
+  if(/proje/.test(k)) return TASK_KIND_PROJECT;
+  if(/zumre/.test(k)) return TASK_KIND_ZUMRE;          // zümre başkanlığı bir görevdir, kurul üyeliği değil
+  if(/kurul|komisyon|uyelik/.test(k)) return TASK_KIND_COMMITTEE;
+  if(/belirli|gun|hafta/.test(k)) return TASK_KIND_DAYS;
+  return '';
+}
+// Dört standart tür dışında istenen her tür (Proje, Zümre Başkanlığı, Sınav Görevi …) serbestçe kullanılabilir.
+function resolveTaskKind(text){
+  const raw=String(text||'').trim().replace(/\s+/g,' ');
+  return taskKindFromText(raw)||raw;
+}
+function taskKindsInUse(){
+  return [...new Set((DB.tasks||[]).map(t=>t.kind).filter(k=>k&&!TASK_KINDS.includes(k)))].sort((a,b)=>a.localeCompare(b,'tr'));
+}
+function taskRoleFromText(text){
+  const k=plainKey(text);
+  if(!k) return '';
+  if(/baskan/.test(k)) return 'Başkan';
+  if(/yedek/.test(k)) return 'Yedek Üye';
+  if(/asil|asli|uye/.test(k)) return 'Asıl Üye';
+  return '';
+}
+function taskKindOrder(kind){ const i=TASK_KINDS.indexOf(kind); return i<0?TASK_KINDS.length:i; }
+function taskKindCompare(a,b){ return taskKindOrder(a)-taskKindOrder(b)||String(a).localeCompare(String(b),'tr'); }
+function taskDateText(startDate,endDate){
+  const f=v=>{ const m=String(v||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m?`${m[3]}.${m[2]}.${m[1]}`:String(v||''); };
+  const a=f(startDate), b=f(endDate);
+  return a&&b&&a!==b?`${a} – ${b}`:(a||b||'');
+}
+
+// Kulüp ve Proje: öğretmen kartında virgül/noktalı virgülle ayrılmış metin; her biri ayrı görev satırıdır
+function teacherFieldList(t,field){ return String(t?.[field]||'').split(/[;,\n]+/).map(x=>x.trim()).filter(Boolean); }
+function setTeacherFieldList(t,field,list){
+  const seen=new Set(), out=[];
+  (list||[]).forEach(x=>{ const v=String(x||'').trim(), key=plainKey(v); if(v&&!seen.has(key)){ seen.add(key); out.push(v); } });
+  t[field]=out.join(', ');
+}
+function teacherClubList(t){ return teacherFieldList(t,'club'); }
+function setTeacherClubList(t,list){ setTeacherFieldList(t,'club',list); }
+function isTeacherFieldKind(kind){ return kind===TASK_KIND_ADVISOR||!!TASK_LIST_FIELDS[kind]; }
+
+// Eski kayıtları yeni düzene çevirir: Kulüp / Sınıf rehberliği görevleri öğretmen kartına taşınır,
+// Kurul · Komisyon · Zümre tek başlıkta toplanır, "Ayrıntılar" açıklamaya katılır.
+function normalizeTaskRecords(tasks,teachers){
+  const out=[];
+  tasks.forEach(task=>{
+    if(!task) return;
+    const teacher=teachers.find(t=>t.id===task.teacherId);
+    const kind=taskKindFromText(task.kind);
+    const title=String(task.title||'').trim().replace(/^(kulüp|kulup):\s*/i,'');
+    let description=String(task.description||'').trim().replace(/^(kulüp|sinif|sınıf|konu|grup):\s*/i,'');
+    const details=String(task.details||'').trim();
+    if(details&&!details.includes('Okul zümre başkanları')&&!description.includes(details)) description=description?`${description} — ${details}`:details;
+    if(kind===TASK_KIND_ADVISOR){
+      if(teacher&&!teacher.classAdvisor) teacher.classAdvisor=cleanClassName(title||description);
+      return;
+    }
+    if(TASK_LIST_FIELDS[kind]){
+      if(teacher&&title) setTeacherFieldList(teacher,TASK_LIST_FIELDS[kind],[...teacherFieldList(teacher,TASK_LIST_FIELDS[kind]),title]);
+      return;
+    }
+    const rec={id:task.id||uid('g'),teacherId:task.teacherId,kind:kind||String(task.kind||'').trim()||'Diğer',title,description,startDate:task.startDate||'',endDate:task.endDate||''};
+    const rawRole=String(task.role||'').trim();
+    if(kind===TASK_KIND_COMMITTEE) rec.role=taskRoleFromText(rawRole)||taskRoleFromText(description);
+    else if(rawRole) rec.role=rawRole;
+    out.push(rec);
+  });
+  return out;
+}
+
+// Öğretmen kartı alanları + kayıtlı görevler, tek liste halinde
+function allTaskRows(){
+  const rows=[];
+  DB.teachers.forEach(t=>{
+    const adv=cleanClassName(t.classAdvisor);
+    if(adv) rows.push({key:'adv:'+t.id,source:'teacher',kind:TASK_KIND_ADVISOR,teacherId:t.id,title:adv,role:'',description:'',startDate:'',endDate:''});
+    Object.entries(TASK_LIST_FIELDS).forEach(([kind,field])=>teacherFieldList(t,field).forEach((name,i)=>rows.push({key:`${TASK_KEY_PREFIX[field]}:${t.id}:${i}`,source:'teacher',kind,teacherId:t.id,title:name,role:'',description:'',startDate:'',endDate:''})));
+  });
+  (DB.tasks||[]).forEach(task=>rows.push({key:task.id,source:'task',kind:task.kind||'Diğer',teacherId:task.teacherId,title:task.title||'',role:task.role||'',description:task.description||'',startDate:task.startDate||'',endDate:task.endDate||''}));
+  return rows;
+}
+function taskRowsCompare(a,b){
+  return taskKindCompare(a.kind,b.kind)
+    ||(a.kind===TASK_KIND_ADVISOR?classOrderCompare(a.title,b.title):String(a.title).localeCompare(String(b.title),'tr'))
+    ||teacherCompare(teacherById(a.teacherId),teacherById(b.teacherId));
+}
+function teacherTaskRows(id){ return allTaskRows().filter(r=>r.teacherId===id).sort(taskRowsCompare); }
+
+function removeTaskRow(key){
+  key=String(key||'');
+  if(key.startsWith('adv:')){ const t=teacherById(key.slice(4)); if(!t) return false; t.classAdvisor=''; return true; }
+  const lm=key.match(/^(club|proj):([^:]+):(\d+)$/);
+  if(lm){
+    const field=lm[1]==='club'?'club':'project', t=teacherById(lm[2]);
+    if(!t) return false;
+    const list=teacherFieldList(t,field); list.splice(Number(lm[3]),1); setTeacherFieldList(t,field,list);
+    return true;
+  }
+  const before=(DB.tasks||[]).length;
+  DB.tasks=(DB.tasks||[]).filter(x=>x.id!==key);
+  return DB.tasks.length!==before;
+}
+
+// Bir görevi doğrular; hata varsa metnini döndürür (boş = geçerli)
+function validateTaskSpec(spec,opts={}){
+  const t=teacherById(spec.teacherId);
+  if(!t) return 'Öğretmen seçiniz.';
+  const kind=String(spec.kind||'').trim();
+  if(!kind) return 'Görev türü seçiniz.';
+  if(kind.length>60) return 'Görev türü en fazla 60 karakter olmalı.';
+  const title=String(spec.title||'').trim();
+  if(kind===TASK_KIND_ADVISOR){
+    const cls=cleanClassName(title);
+    if(!cls) return 'Sınıf seçiniz.';
+    if(!(DB.settings.classes||CLASS_LIST).includes(cls)) return `${cls} sınıfı sistemde tanımlı değil.`;
+    if(!opts.takeOver){
+      const other=DB.teachers.find(o=>o.id!==t.id&&cleanClassName(o.classAdvisor)===cls);
+      if(other&&!String(opts.oldKey||'').startsWith('adv:'+other.id)) return `${cls} sınıfının rehber öğretmeni zaten ${teacherName(other)}.`;
+    }
+    return '';
+  }
+  if(!title) return kind===TASK_KIND_CLUB?'Kulüp adını yazınız.':kind===TASK_KIND_PROJECT?'Proje adını yazınız.':kind===TASK_KIND_COMMITTEE?'Kurul / komisyon adını yazınız.':kind===TASK_KIND_DAYS?'Gün / hafta adını yazınız.':'Görev adını yazınız.';
+  if(kind===TASK_KIND_COMMITTEE&&spec.role&&!TASK_ROLES.includes(spec.role)) return 'Üyelik: Başkan, Asıl Üye veya Yedek Üye olmalı.';
+  if(!TASK_LIST_FIELDS[kind]&&spec.startDate&&spec.endDate&&spec.endDate<spec.startDate) return 'Bitiş tarihi başlangıçtan önce olamaz.';
+  return '';
+}
+
+// Görevi uygular (modal ve Excel aktarımı aynı yolu kullanır). opts: {oldKey, takeOver}
+// Dönüş: {ok, message, status:'added'|'updated'|'unchanged'}
+function applyTaskSpec(spec,opts={}){
+  const err=validateTaskSpec(spec,opts);
+  if(err) return {ok:false,message:err};
+  const t=teacherById(spec.teacherId), title=String(spec.title||'').trim();
+  const oldKey=String(opts.oldKey||'');
+  const keepId=oldKey&&!/^(adv|club|proj):/.test(oldKey)?oldKey:'';
+  if(oldKey) removeTaskRow(oldKey);
+  let status='added';
+  spec={...spec,kind:String(spec.kind||'').trim()};
+  if(spec.kind===TASK_KIND_ADVISOR){
+    const cls=cleanClassName(title);
+    if(opts.takeOver) DB.teachers.forEach(o=>{ if(o.id!==t.id&&cleanClassName(o.classAdvisor)===cls) o.classAdvisor=''; });
+    status=cleanClassName(t.classAdvisor)===cls?'unchanged':(t.classAdvisor?'updated':'added');
+    t.classAdvisor=cls;
+  } else if(TASK_LIST_FIELDS[spec.kind]){
+    const field=TASK_LIST_FIELDS[spec.kind];
+    const list=teacherFieldList(t,field), exists=list.some(x=>plainKey(x)===plainKey(title));
+    if(!exists) list.push(title);
+    setTeacherFieldList(t,field,list);
+    status=exists?'unchanged':'added';
+  } else {
+    DB.tasks=DB.tasks||[];
+    const kind=String(spec.kind).trim();
+    const same=x=>x.teacherId===t.id&&x.kind===kind&&plainKey(x.title)===plainKey(title)&&(x.startDate||'')===(spec.startDate||'');
+    const rec={id:keepId||uid('g'),teacherId:t.id,kind,title,description:String(spec.description||'').trim(),startDate:spec.startDate||'',endDate:spec.endDate||''};
+    const role=String(spec.role||'').trim();
+    if(kind===TASK_KIND_COMMITTEE) rec.role=role||'Asıl Üye';
+    else if(role) rec.role=role;
+    const existing=DB.tasks.find(same);
+    if(existing){ rec.id=existing.id; Object.keys(existing).forEach(k=>delete existing[k]); Object.assign(existing,rec); status='updated'; }
+    else DB.tasks.push(rec);
+  }
+  return {ok:true,message:'',status};
+}
+
 /* ── Öğretmen No ──────────────────────────────────────────────
    Her öğretmenin pozitif tamsayı bir numarası vardır (t.no). Dahili kimlik
    de bu numaradan türer ('t12'). Ders ve görev kayıtları kimlikle bağlıdır;
@@ -674,6 +865,10 @@ function togglePassword(){
   i.type=i.type==='password'?'text':'password';
   icon.className=i.type==='password'?'fas fa-eye':'fas fa-eye-slash';
 }
+function resetScrollTop(){
+  try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }catch(e){}
+  window.scrollTo(0,0);
+}
 function startApp(){
   endAuthPending();
   getEl('loginScreen').style.display='none';
@@ -683,6 +878,13 @@ function startApp(){
   hydrateStaticSelects();
   renderDashboard();
   sTab((location.hash||'#dashboard').slice(1));
+  // Adres çubuğundaki #bölüm, tarayıcıyı sayfanın o noktasına kaydırır; başlık üst çubuğun altında kalmasın
+  if(!startApp._scrolled){
+    startApp._scrolled=true;
+    resetScrollTop();
+    window.addEventListener('load',resetScrollTop,{once:true});
+    if(window.requestAnimationFrame) requestAnimationFrame(resetScrollTop);
+  }
   APP_STARTED=true;
 }
 function refreshRoleInBackground(user){

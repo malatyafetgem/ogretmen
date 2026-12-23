@@ -8,7 +8,7 @@ function hydrateStaticSelects(){
   const hourFilter=getEl('scheduleHourFilter'); if(hourFilter) hourFilter.innerHTML='<option value="">Tüm Saatler</option>'+hours.map(h=>`<option value="${escapeHtml(h)}">${escapeHtml(h)}. Ders</option>`).join('');
   fillDynamicSelects();
 }
-function fillDynamicSelects(){
+function fillDynamicSelects(extraKind){
   const keepValue=(el,value)=>{ if(el && [...el.options].some(o=>o.value===value)) el.value=value; };
   const teachers=sortedTeachers();
   const tOpts='<option value="">Tüm Öğretmenler</option>'+teachers.map(t=>`<option value="${t.id}">${escapeHtml(teacherName(t))}</option>`).join('');
@@ -18,8 +18,13 @@ function fillDynamicSelects(){
   const st=getEl('sTeacher'), stValue=st?.value||''; if(st){ st.innerHTML=teacherOpts; keepValue(st,stValue); }
   const tt=getEl('taskTeacher'), ttValue=tt?.value||''; if(tt){ tt.innerHTML=teacherOpts; keepValue(tt,ttValue); }
   const trt=getEl('taskReportTeacher'), trtValue=trt?.value||''; if(trt){ trt.innerHTML=tOpts; keepValue(trt,trtValue); }
-  const taskKinds=['Kulüp','Kurul','Komisyon','Zümre Başkanlığı','Belirli Gün ve Haftalar','Diğer',...(DB.tasks||[]).map(t=>t.kind||'Genel')];
-  const taskKindList=getEl('taskKindOptions'); if(taskKindList) taskKindList.innerHTML=[...new Set(taskKinds.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')).map(k=>`<option value="${escapeHtml(k)}"></option>`).join('');
+  const tk=getEl('taskKind'), tkValue=tk?.value||''; if(tk){
+    const custom=[...new Set([...taskKindsInUse(),...(typeof extraKind==='string'&&extraKind&&!TASK_KINDS.includes(extraKind)?[extraKind]:[])])].sort((x,y)=>x.localeCompare(y,'tr'));
+    tk.innerHTML='<option value="">— Görev türü seçin —</option>'+[...TASK_KINDS,...custom].map(k=>`<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('')+'<option value="__new__">＋ Yeni görev türü…</option>';
+    keepValue(tk,tkValue);
+  }
+  const tcl=getEl('taskClass'), tclValue=tcl?.value||''; if(tcl){ tcl.innerHTML='<option value="">Sınıf seçin</option>'+sortedClassList(DB.settings.classes||CLASS_LIST).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join(''); keepValue(tcl,tclValue); }
+  const tro=getEl('taskRole'), troValue=tro?.value||'Asıl Üye'; if(tro){ tro.innerHTML=TASK_ROLES.map(r=>`<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`).join(''); keepValue(tro,troValue); }
   const grades=[...new Set((DB.settings.classes||CLASS_LIST).map(c=>classGrade(c)).filter(Boolean))].sort((a,b)=>Number(a)-Number(b)||String(a).localeCompare(String(b),'tr'));
   const gf=getEl('scheduleGradeFilter'), gfValue=gf?.value||''; if(gf){ gf.innerHTML='<option value="">Tüm Seviyeler</option>'+grades.map(g=>`<option value="${escapeHtml(g)}">${escapeHtml(g)}. Sınıflar</option>`).join(''); keepValue(gf,gfValue); }
   const selectedGrade=getEl('scheduleGradeFilter')?.value||'';
@@ -67,7 +72,7 @@ function setReportMode(mode='schedule'){
   ['schedule','teachers','duty','tasks'].forEach(key=>{
     const pane=getEl('reportPane-'+key), btn=getEl('reportBtn-'+key);
     if(pane) pane.classList.toggle('d-none', key!==mode);
-    if(btn){ btn.classList.toggle('btn-primary', key===mode); btn.classList.toggle('btn-outline-secondary', key!==mode); }
+    if(btn){ btn.classList.toggle('is-active', key===mode); btn.setAttribute('aria-selected', key===mode?'true':'false'); }
   });
   if(mode==='schedule') renderSchedule();
   if(mode==='teachers') renderTeacherReport();

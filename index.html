@@ -177,15 +177,15 @@ window.writeVersionedScripts = function(paths) {
           </div>
           <div class="dashboard-bottom-row">
             <div class="card obs-panel dashboard-today-card">
-              <div class="card-header"><h3 class="card-title"><i class="fas fa-calendar-day me-2"></i>Bugün</h3></div>
+              <div class="card-header dash-header" id="dashTodayHeader"><h3 class="card-title"><i class="fas fa-calendar-day me-2"></i>Bugün</h3></div>
               <div class="card-body" id="todayPanel"></div>
             </div>
             <div class="card obs-panel dashboard-quick-card">
-              <div class="card-header"><h3 class="card-title"><i class="fas fa-chalkboard-user me-2"></i>Şu anda dersi olanlar</h3></div>
+              <div class="card-header dash-header" id="dashQuickHeader"><h3 class="card-title"><i class="fas fa-chalkboard-user me-2"></i>Şu anda dersi olanlar</h3></div>
               <div class="card-body" id="quickQueryPanel"></div>
             </div>
             <div class="card obs-panel dashboard-free-card">
-              <div class="card-header"><h3 class="card-title"><i class="fas fa-calendar-minus me-2"></i>Müsait Öğretmenler</h3></div>
+              <div class="card-header dash-header" id="dashFreeHeader"><h3 class="card-title"><i class="fas fa-calendar-minus me-2"></i>Müsait Öğretmenler</h3></div>
               <div class="card-body" id="freeDayPanel"></div>
             </div>
           </div>
@@ -248,15 +248,11 @@ window.writeVersionedScripts = function(paths) {
               <i class="fas fa-plus me-1"></i>Ders Ekle
             </button>
           </div>
-          <div class="card obs-panel mb-3">
-            <div class="card-body">
-              <div class="report-switch no-print">
-                <button id="reportBtn-schedule" class="btn btn-sm btn-primary" onclick="setReportMode('schedule')"><i class="fas fa-calendar-days me-1"></i>Ders Programı</button>
-                <button id="reportBtn-teachers" class="btn btn-sm btn-outline-secondary" onclick="setReportMode('teachers')"><i class="fas fa-user-tie me-1"></i>Öğretmenler</button>
-                <button id="reportBtn-duty"     class="btn btn-sm btn-outline-secondary" onclick="setReportMode('duty')"><i class="fas fa-clipboard-check me-1"></i>Nöbet</button>
-                <button id="reportBtn-tasks"    class="btn btn-sm btn-outline-secondary" onclick="setReportMode('tasks')"><i class="fas fa-sitemap me-1"></i>Görevler</button>
-              </div>
-            </div>
+          <div class="report-tabs no-print" role="tablist" aria-label="Rapor türü">
+            <button id="reportBtn-schedule" type="button" role="tab" class="report-tab is-active" onclick="setReportMode('schedule')"><i class="fas fa-calendar-days"></i><span>Ders Programı</span></button>
+            <button id="reportBtn-teachers" type="button" role="tab" class="report-tab" onclick="setReportMode('teachers')"><i class="fas fa-user-tie"></i><span>Öğretmenler</span></button>
+            <button id="reportBtn-duty" type="button" role="tab" class="report-tab" onclick="setReportMode('duty')"><i class="fas fa-clipboard-check"></i><span>Nöbet</span></button>
+            <button id="reportBtn-tasks" type="button" role="tab" class="report-tab" onclick="setReportMode('tasks')"><i class="fas fa-sitemap"></i><span>Görevler</span></button>
           </div>
 
           <!-- Ders Programı -->
@@ -265,14 +261,14 @@ window.writeVersionedScripts = function(paths) {
               <div class="card-body">
                 <div class="schedule-toolbar-main">
                   <div class="schedule-view-control">
-                    <label class="form-label">Görünüm</label>
-                    <select id="scheduleViewMode" class="form-select" onchange="renderSchedule()">
+                    <select id="scheduleViewMode" class="d-none" onchange="renderSchedule()">
                       <option value="teacherPrograms">Öğretmen Programları</option>
                       <option value="classList">Sınıf Programları</option>
                       <option value="teacherSheet">Öğretmen Çarşaf</option>
                       <option value="classSheet">Sınıf Çarşaf</option>
                       <option value="free">Boş Saat / Boş Gün</option>
                     </select>
+                    <div id="scheduleViewButtons" class="schedule-view-seg no-print"></div>
                   </div>
                   <div id="scheduleFilterSummary" class="schedule-filter-summary" aria-live="polite"></div>
                   <button class="btn btn-outline-secondary schedule-print-btn" onclick="printSchedule(this)">
@@ -327,7 +323,7 @@ window.writeVersionedScripts = function(paths) {
                   <div class="row g-2 align-items-end">
                     <div class="col-md-3"><label class="form-label">Öğretmen</label><select id="taskReportTeacher" class="form-select" onchange="renderTasks()"></select></div>
                     <div class="col-md-3"><label class="form-label">Görev Türü</label><select id="taskReportKind" class="form-select" onchange="renderTasks()"></select></div>
-                    <div class="col-md-4"><label class="form-label">Arama</label><input id="taskReportSearch" class="form-control" placeholder="Görev, açıklama veya ayrıntı..." oninput="renderTasks()"></div>
+                    <div class="col-md-4"><label class="form-label">Arama</label><input id="taskReportSearch" class="form-control" placeholder="Görev, kurul, kulüp, açıklama..." oninput="renderTasks()"></div>
                     <div class="col-md-2"><button class="btn btn-outline-secondary w-100" onclick="clearTaskFilters()"><i class="fas fa-xmark me-1"></i>Temizle</button></div>
                   </div>
                 </details>
@@ -400,6 +396,10 @@ window.writeVersionedScripts = function(paths) {
             <label class="form-label">Verdiği Dersler</label>
             <div id="tSubjectsList" class="teacher-subjects-list"></div>
           </div>
+          <div class="col-12">
+            <label class="form-label">Görevler <span class="text-muted small">(kurul, komisyon, proje, belirli gün ve haftalar…)</span></label>
+            <div id="tTasksBox" class="teacher-tasks-box"></div>
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -452,12 +452,16 @@ window.writeVersionedScripts = function(paths) {
         <input type="hidden" id="taskId">
         <div class="row g-3">
           <div class="col-md-6"><label class="form-label">Öğretmen</label><select id="taskTeacher" class="form-select"></select></div>
-          <div class="col-md-6"><label class="form-label">Görev Türü</label><input id="taskKind" class="form-control" list="taskKindOptions" placeholder="Örn: Kurul/Komisyon"><datalist id="taskKindOptions"></datalist></div>
-          <div class="col-12"><label class="form-label">Görev Tanımı</label><input id="taskTitle" class="form-control"></div>
-          <div class="col-12"><label class="form-label">Açıklamalar</label><input id="taskDescription" class="form-control"></div>
-          <div class="col-12"><label class="form-label">Ayrıntılar</label><textarea id="taskDetails" class="form-control" rows="2"></textarea></div>
-          <div class="col-md-6"><label class="form-label">Başlangıç</label><input id="taskStartDate" type="date" class="form-control"></div>
-          <div class="col-md-6"><label class="form-label">Bitiş</label><input id="taskEndDate" type="date" class="form-control"></div>
+          <div class="col-md-6"><label class="form-label">Görev Türü</label><select id="taskKind" class="form-select" onchange="onTaskKindChange()"></select></div>
+          <div class="col-12 d-none" id="taskGroupKindNew"><label class="form-label">Yeni Görev Türü</label><input id="taskKindNew" class="form-control" maxlength="60" placeholder="Örn: Proje, Zümre Başkanlığı, Sınav Görevi" oninput="onTaskKindChange()"></div>
+          <div class="col-12"><div id="taskKindHint" class="form-text mt-0"></div></div>
+          <div class="col-12" id="taskGroupClass"><label class="form-label">Sınıf</label><select id="taskClass" class="form-select"></select></div>
+          <div class="col-12" id="taskGroupTitle"><label class="form-label" id="taskTitleLabel">Görev</label><input id="taskTitle" class="form-control"></div>
+          <div class="col-md-6" id="taskGroupRole"><label class="form-label">Üyelik</label><select id="taskRole" class="form-select"></select></div>
+          <div class="col-md-6 d-none" id="taskGroupRoleText"><label class="form-label">Görevi / Rolü <span class="text-muted small">(isteğe bağlı)</span></label><input id="taskRoleText" class="form-control" placeholder="Örn: Yürütücü, Koordinatör"></div>
+          <div class="col-md-6" id="taskGroupStart"><label class="form-label">Başlangıç <span class="text-muted small">(isteğe bağlı)</span></label><input id="taskStartDate" type="date" class="form-control"></div>
+          <div class="col-md-6" id="taskGroupEnd"><label class="form-label">Bitiş <span class="text-muted small">(isteğe bağlı)</span></label><input id="taskEndDate" type="date" class="form-control"></div>
+          <div class="col-12" id="taskGroupDesc"><label class="form-label">Açıklama</label><input id="taskDescription" class="form-control" placeholder="İsteğe bağlı"></div>
         </div>
       </div>
       <div class="modal-footer">
