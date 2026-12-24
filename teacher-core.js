@@ -28,7 +28,7 @@ const TASK_KEY_PREFIX={club:'club',project:'proj'};
 const TASK_KIND_ICONS={[TASK_KIND_ADVISOR]:'fas fa-chalkboard-user',[TASK_KIND_CLUB]:'fas fa-people-group',[TASK_KIND_COMMITTEE]:'fas fa-users-gear',[TASK_KIND_DAYS]:'fas fa-calendar-day',[TASK_KIND_PROJECT]:'fas fa-diagram-project',[TASK_KIND_ZUMRE]:'fas fa-user-tie'};
 
 const CLASS_MIGRATION_VERSION = 'classes-no-12cd-v1';
-const DATA_NORMALIZATION_VERSION = 'task-kinds-v1';
+const DATA_NORMALIZATION_VERSION = 'task-kinds-v2';
 const TEACHER_FIELDS = ['ADI','SOYADI','ÖĞRETMEN NO','BRANŞI','SINIFI','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ','DERS PROGRAMI'];
 const SCHEDULE_IMPORT_FIELDS = ['SINIF','GÜN','DERS SAATİ','ÖĞRETMEN NO','ÖĞRETMEN','DERS','BAŞLANGIÇ','BİTİŞ','NOT'];
 const SUBJECT_CATALOG = [
@@ -458,7 +458,10 @@ function normalizeTaskRecords(tasks,teachers){
   tasks.forEach(task=>{
     if(!task) return;
     const teacher=teachers.find(t=>t.id===task.teacherId);
-    const kind=taskKindFromText(task.kind);
+    let kind=taskKindFromText(task.kind);
+    // "Başkan", "Asıl Üye", "Yedek Üye" bir görev türü değil üyelik rolüdür: yanlış aktarılmış kayıtları düzelt
+    const kindAsRole=!kind&&/^(baskan|asil uye|asli uye|yedek uye|uye)$/.test(plainKey(task.kind))?taskRoleFromText(task.kind):'';
+    if(kindAsRole) kind=TASK_KIND_COMMITTEE;
     const title=String(task.title||'').trim().replace(/^(kulüp|kulup):\s*/i,'');
     let description=String(task.description||'').trim().replace(/^(kulüp|sinif|sınıf|konu|grup):\s*/i,'');
     const details=String(task.details||'').trim();
@@ -473,11 +476,21 @@ function normalizeTaskRecords(tasks,teachers){
     }
     const rec={id:task.id||uid('g'),teacherId:task.teacherId,kind:kind||String(task.kind||'').trim()||'Diğer',title,description,startDate:task.startDate||'',endDate:task.endDate||''};
     const rawRole=String(task.role||'').trim();
-    if(kind===TASK_KIND_COMMITTEE) rec.role=taskRoleFromText(rawRole)||taskRoleFromText(description);
+    if(kind===TASK_KIND_COMMITTEE) rec.role=kindAsRole||taskRoleFromText(rawRole)||taskRoleFromText(description);
     else if(rawRole) rec.role=rawRole;
     out.push(rec);
   });
-  return out;
+  // Aynı öğretmen + tür + görev (+ başlangıç) birden fazla kez varsa tek kayıtta birleştir (yinelenen aktarımlar)
+  const seen=new Map(), unique=[];
+  out.forEach(rec=>{
+    const key=[rec.teacherId,rec.kind,plainKey(rec.title),rec.startDate||''].join('|');
+    const prev=seen.get(key);
+    if(!prev){ seen.set(key,rec); unique.push(rec); return; }
+    if(!prev.role&&rec.role) prev.role=rec.role;
+    if(!prev.description&&rec.description) prev.description=rec.description;
+    if(!prev.endDate&&rec.endDate) prev.endDate=rec.endDate;
+  });
+  return unique;
 }
 
 // Öğretmen kartı alanları + kayıtlı görevler, tek liste halinde

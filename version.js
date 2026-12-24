@@ -1,1 +1,1 @@
-const APP_VERSION = 'R56';
+const APP_VERSION = 'R57';

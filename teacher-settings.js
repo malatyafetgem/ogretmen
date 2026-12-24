@@ -92,9 +92,9 @@ function requireSettingsAdmin(){
     : true;
 }
 
-function importCard({icon,title,desc,onchange,template}){
+function importCard({icon,title,desc,onchange,template,extra=''}){
   return `<div class="import-card"><div class="import-card-head"><span class="import-card-icon"><i class="${icon}"></i></span><div><h4>${title}</h4><p>${desc}</p></div></div>
-    <div class="import-card-actions"><label class="btn btn-primary btn-sm mb-0"><i class="fas fa-file-arrow-up me-1"></i>Dosya Seç<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="${onchange}"></label>${template?`<button type="button" class="btn btn-outline-secondary btn-sm" onclick="${template}()"><i class="fas fa-file-excel me-1"></i>Şablon İndir</button>`:''}</div></div>`;
+    <div class="import-card-actions"><label class="btn btn-primary btn-sm mb-0"><i class="fas fa-file-arrow-up me-1"></i>Dosya Seç<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="${onchange}"></label>${template?`<button type="button" class="btn btn-outline-secondary btn-sm" onclick="${template}()"><i class="fas fa-file-excel me-1"></i>Şablon İndir</button>`:''}${extra}</div></div>`;
 }
 
 function buildImportSettings(){
@@ -102,7 +102,7 @@ function buildImportSettings(){
     <p class="text-muted small mb-0">Her aktarmada bir sihirbaz açılır: sütunları eşleştirir, önizleme gösterir, onayınızla kaydeder. Öğretmenler <strong>Öğretmen No</strong> ile eşleşir (numaralar Öğretmenler grubunda).</p>
     ${importCard({icon:'fas fa-user-tie',title:'Öğretmenler',desc:'Numara doluysa o numaralı öğretmen güncellenir; boşsa yeni öğretmen eklenir ve sıradaki numarayı alır.',onchange:'importTeacherFile(event)',template:'downloadTeacherTemplate'})}
     ${importCard({icon:'fas fa-calendar-days',title:'Ders Programı',desc:'Öğretmen No, sınıf, gün, ders saati ve ders. Çakışmalar önizlemede gösterilir.',onchange:'importScheduleFileWizard(event)',template:'downloadScheduleTemplate'})}
-    ${importCard({icon:'fas fa-list-check',title:'Görevler',desc:'Sınıf rehberliği, kulüp, proje, kurul/komisyon, belirli gün ve haftalar ile kendi yazacağınız her tür.',onchange:'importTaskFileWizard(event)',template:'downloadTaskTemplate'})}
+    ${importCard({icon:'fas fa-list-check',title:'Görevler',desc:'Sınıf rehberliği, kulüp, proje, kurul/komisyon, belirli gün ve haftalar ile kendi yazacağınız her tür.',onchange:'importTaskFileWizard(event)',template:'downloadTaskTemplate',extra:'<button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAllTasks()"><i class="fas fa-trash me-1"></i>Tüm Görevleri Sil</button>'})}
   </div></div>`;
 }
 
@@ -1836,7 +1836,7 @@ function _taskIRenderWizardStep() {
           <label class="ti-field-label">İçe Aktarma Modu</label>
           <select id="taskIMode" class="form-select form-select-sm">
             <option value="append">Ekle / güncelle (mevcutlar korunur)</option>
-            <option value="replace">Dosyadaki görev türlerini silip yeniden yükle</option>
+            <option value="replace">Tüm görevleri sil, yalnızca bu dosyadakileri yükle</option>
           </select>
         </div>
       </div>`;
@@ -1876,6 +1876,22 @@ function taskIWizardNav(dir) {
 function taskKindsOf(items) {
   const kinds = [...new Set(items.map(i => i.kind))];
   return kinds.sort(taskKindCompare);
+}
+
+// Tüm görevleri siler: kayıtlı görevler + öğretmen kartlarındaki sınıf rehberliği, kulüp ve proje alanları
+function clearAllTasks() {
+  DB.tasks = [];
+  DB.teachers.forEach(t => { t.classAdvisor = ''; t.club = ''; t.project = ''; });
+}
+function deleteAllTasks() {
+  if (!requireSettingsAdmin()) return;
+  const n = allTaskRows().length;
+  if (!n) { showToast('Silinecek görev yok.', 'info'); return; }
+  if (!confirm(`${n} görevin tamamı silinecek (sınıf rehberlikleri, kulüp ve projeler dahil). Bu işlem geri alınamaz. Devam edilsin mi?`)) return;
+  clearAllTasks();
+  saveDB();
+  renderAll();
+  showToast(`${n} görev silindi.`, 'success');
 }
 
 function processTaskImport() {
@@ -1991,11 +2007,10 @@ function confirmTaskImport() {
   const { items, errors, mode } = _taskIPendingData;
   if (errors.length && !confirm(`${errors.length} hatalı satır var. Hatasız ${items.length} görev yine de aktarılsın mı?`)) return;
   const kindsInFile = taskKindsOf(items);
-  if (mode === 'replace' && kindsInFile.length) {
-    if (!confirm(`Şu türlerdeki mevcut kayıtlar silinip dosyadakiler yüklenecek: ${kindsInFile.join(', ')}. Devam edilsin mi?`)) return;
-    if (kindsInFile.includes(TASK_KIND_ADVISOR)) DB.teachers.forEach(t => { t.classAdvisor = ''; });
-    Object.entries(TASK_LIST_FIELDS).forEach(([kind, field]) => { if (kindsInFile.includes(kind)) DB.teachers.forEach(t => { t[field] = ''; }); });
-    DB.tasks = (DB.tasks || []).filter(x => !kindsInFile.includes(x.kind));
+  if (mode === 'replace') {
+    const existing = allTaskRows().length;
+    if (!confirm(`Sistemdeki ${existing} görevin tamamı (sınıf rehberlikleri, kulüp ve projeler dahil) silinip yalnızca dosyadaki ${items.length} görev yüklenecek. Devam edilsin mi?`)) return;
+    clearAllTasks();
   }
   showBusyState('Görevler kaydediliyor','Görev listesi güncelleniyor.');
   const count = { added: 0, updated: 0, unchanged: 0 };
