@@ -1904,6 +1904,14 @@ function processTaskImport() {
   const colDesc  = getEl('taskIColDesc')?.value  || '';
   const mode     = getEl('taskIMode')?.value     || 'append';
 
+  // Karışıklığı önle: her alan ayrı bir sütundan okunmalı (ör. Görev Türü ile Üyelik aynı sütun olamaz)
+  const fieldCols = [['Öğretmen No', colNo], ['Görev Türü', colKind], ['Görev', colTitle], ['Üyelik', colRole], ['Başlangıç', colStart], ['Bitiş', colEnd], ['Açıklama', colDesc]].filter(x => x[1]);
+  const usedCols = new Map();
+  for (const [label, col] of fieldCols) {
+    if (usedCols.has(col)) { showToast(`"${col}" sütunu hem "${usedCols.get(col)}" hem "${label}" için seçilmiş. Her alan için ayrı sütun seçin.`, 'warning', 8000); return; }
+    usedCols.set(col, label);
+  }
+
   const cell = (row, col) => col ? String(row[col] ?? '').trim() : '';
   // Tarih: YYYY-MM-DD, GG.AA.YYYY, GG/AA/YYYY veya Excel seri numarası → YYYY-MM-DD
   const ymd = (y, m, d) => {
@@ -1925,6 +1933,7 @@ function processTaskImport() {
 
   const items = [], errors = [];
   const advisorClass = new Map(), advisorTeacher = new Set();
+  let roleKindRows = 0;
 
   _taskIExcelData.forEach((row, idx) => {
     const line = idx + 2;
@@ -1938,12 +1947,16 @@ function processTaskImport() {
     const teacher = teacherByNo(teacherNo);
     if (!teacher)   { errors.push(`${line}. satır: ${teacherNo} numaralı öğretmen sistemde bulunamadı.`); return; }
     if (!rawKind)   { errors.push(`${line}. satır: Görev Türü boş.`); return; }
-    const kind = resolveTaskKind(rawKind);          // standart türler tanınır; başka her tür (Proje dışında da) olduğu gibi kabul edilir
+    // "Başkan / Asıl Üye / Yedek Üye" bir görev türü değil üyelik rolüdür (sütunlar karışmış olabilir):
+    // bu satırlar Kurul Komisyon Üyelikleri olarak aktarılır ve önizlemede uyarı gösterilir
+    const roleAsKind = !taskKindFromText(rawKind) && /^(baskan|asil uye|asli uye|yedek uye|uye)$/.test(plainKey(rawKind));
+    if (roleAsKind) roleKindRows++;
+    const kind = roleAsKind ? TASK_KIND_COMMITTEE : resolveTaskKind(rawKind);   // standart türler tanınır; başka her tür olduğu gibi kabul edilir
     if (!title)     { errors.push(`${line}. satır: Görev boş.`); return; }
 
     const spec = { teacherId: teacher.id, kind, title, role: '', description: cell(row, colDesc), startDate: '', endDate: '' };
     if (kind === TASK_KIND_COMMITTEE) {
-      const rawRole = cell(row, colRole);
+      const rawRole = roleAsKind ? rawKind : cell(row, colRole);
       spec.role = rawRole ? taskRoleFromText(rawRole) : 'Asıl Üye';
       if (!spec.role) { errors.push(`${line}. satır: Üyelik anlaşılamadı (${rawRole}). Beklenen: ${TASK_ROLES.join(', ')}.`); return; }
     } else if (!isTeacherFieldKind(kind)) {
@@ -1967,6 +1980,7 @@ function processTaskImport() {
   });
 
   _taskIPendingData = { items, errors, mode };
+  const mappingLine = fieldCols.map(([label, col]) => `<span class="soft-chip"><strong>${escapeHtml(label)}</strong> ← ${escapeHtml(col)}</span>`).join('');
 
   const kindsInFile = taskKindsOf(items);
   let html = `<div class="ti-preview-summary">
@@ -1974,6 +1988,10 @@ function processTaskImport() {
     <div class="ti-preview-box ti-preview-err"><strong>${errors.length}</strong><span>Hatalı Satır</span></div>
     ${mode === 'replace' && kindsInFile.length ? `<div class="ti-preview-box" style="background:#fef3c7;color:#92400e"><strong>!</strong><span>Önce silinecek: ${escapeHtml(kindsInFile.join(', '))}</span></div>` : ''}
   </div>`;
+  html += `<div class="mt-3"><div class="small text-muted mb-1">Sütun eşleştirmesi</div><div class="chip-wrap">${mappingLine}</div></div>`;
+  if (roleKindRows) {
+    html += `<div class="alert alert-warning mt-3 mb-0"><i class="fas fa-triangle-exclamation me-1"></i><strong>${roleKindRows} satırda</strong> Görev Türü olarak üyelik adı (Başkan / Asıl Üye / Yedek Üye) yazılmış. Bu satırlar "${escapeHtml(TASK_KIND_COMMITTEE)}" olarak aktarılacak. Sütunları karıştırmış olabilirsiniz; Geri dönüp eşleştirmeyi kontrol edin.</div>`;
+  }
   if (kindsInFile.length) {
     html += `<div class="chip-wrap mt-2">${kindsInFile.map(k => `<span class="soft-chip"><i class="${taskKindIcon(k)} me-1"></i>${escapeHtml(k)}: ${items.filter(i => i.kind === k).length}</span>`).join('')}</div>`;
   }
