@@ -19,22 +19,14 @@ function taskKindIcon(kind){ return TASK_KIND_ICONS[kind]||'fas fa-folder-open';
 
 // Görev Özeti: dört başlık, her biri tıklanınca listeyi o türe göre süzer
 function buildTaskSummary(all,activeKind){
+  // Yalnızca kayıtlarda (elle giriş veya içe aktarma) geçen Görev Türleri; hazır başlık yok
   const card=kind=>{
     const rows=all.filter(r=>r.kind===kind);
     const people=new Set(rows.map(r=>r.teacherId)).size;
     const distinct=new Set(rows.map(r=>plainKey(r.title))).size;
-    let sub='';
-    if(kind===TASK_KIND_ADVISOR) sub=`${rows.length} sınıf`;
-    else if(kind===TASK_KIND_CLUB) sub=`${distinct} kulüp · ${people} öğretmen`;
-    else if(kind===TASK_KIND_PROJECT) sub=`${distinct} proje · ${people} öğretmen`;
-    else if(kind===TASK_KIND_ZUMRE) sub=`${distinct} zümre · ${people} öğretmen`;
-    else if(kind===TASK_KIND_COMMITTEE){
-      const n=role=>rows.filter(r=>r.role===role).length;
-      sub=`Başkan ${n('Başkan')} · Asıl ${n('Asıl Üye')} · Yedek ${n('Yedek Üye')}`;
-    } else sub=`${distinct} görev · ${people} öğretmen`;
+    const sub=`${distinct} farklı görev · ${people} öğretmen`;
     return `<button type="button" class="task-sum-card${activeKind===kind?' is-active':''}" onclick="filterTasksByKind('${escapeInlineJsString(kind)}')" aria-pressed="${activeKind===kind}"><span class="task-sum-icon"><i class="${taskKindIcon(kind)}"></i></span><span class="task-sum-body"><span class="task-sum-label">${escapeHtml(kind)}</span><strong>${rows.length}</strong><small>${escapeHtml(sub)}</small></span></button>`;
   };
-  // Yalnızca kayıtlarda geçen Görev Türleri gösterilir (boş standart türler listelenmez)
   const kinds=[...new Set(all.map(r=>r.kind))].sort(taskKindCompare);
   return `<div class="task-sum-grid">${kinds.map(card).join('')}</div>`;
 }
@@ -142,9 +134,9 @@ function openTaskModal(key='',teacherId=''){
   getEl('taskModalTitle').textContent=row?'Görev Düzenle':'Görev Ekle';
   getEl('taskId').value=row?.key||'';
   getEl('taskTeacher').value=row?.teacherId||teacherId||getEl('taskReportTeacher')?.value||sortedTeachers()[0]?.id||'';
-  const kind=row?row.kind:(filterKind||TASK_KIND_COMMITTEE);
-  getEl('taskKind').value=kind;
-  if(getEl('taskKind').value!==kind) getEl('taskKind').value=TASK_KIND_COMMITTEE;
+  const kind=row?row.kind:filterKind;          // yeni görevde tür, varsa süzgeçteki türdür; yoksa kullanıcı seçer
+  getEl('taskKind').value=kind||'';
+  if(getEl('taskKind').value!==(kind||'')) getEl('taskKind').value='';
   getEl('taskKindNew').value='';
   getEl('taskClass').value=kind===TASK_KIND_ADVISOR?cleanClassName(row?.title):'';
   getEl('taskTitle').value=kind===TASK_KIND_ADVISOR?'':(row?.title||'');

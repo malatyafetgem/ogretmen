@@ -19,8 +19,9 @@ function fillDynamicSelects(extraKind){
   const tt=getEl('taskTeacher'), ttValue=tt?.value||''; if(tt){ tt.innerHTML=teacherOpts; keepValue(tt,ttValue); }
   const trt=getEl('taskReportTeacher'), trtValue=trt?.value||''; if(trt){ trt.innerHTML=tOpts; keepValue(trt,trtValue); }
   const tk=getEl('taskKind'), tkValue=tk?.value||''; if(tk){
-    const custom=[...new Set([...taskKindsInUse(),...(typeof extraKind==='string'&&extraKind&&!TASK_KINDS.includes(extraKind)?[extraKind]:[])])].sort((x,y)=>x.localeCompare(y,'tr'));
-    tk.innerHTML='<option value="">— Görev türü seçin —</option>'+[...TASK_KINDS,...custom].map(k=>`<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('')+'<option value="__new__">＋ Yeni görev türü…</option>';
+    // Görev türleri: yalnızca sistemde kayıtlı olanlar (elle giriş / içe aktarma). Yenisi "Yeni görev türü…" ile yazılır.
+    const kinds=[...new Set([...allTaskRows().map(r=>r.kind),...(typeof extraKind==='string'&&extraKind?[extraKind]:[])])].filter(Boolean).sort(taskKindCompare);
+    tk.innerHTML='<option value="">— Görev türü seçin —</option>'+kinds.map(k=>`<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join('')+'<option value="__new__">＋ Yeni görev türü…</option>';
     keepValue(tk,tkValue);
   }
   const tcl=getEl('taskClass'), tclValue=tcl?.value||''; if(tcl){ tcl.innerHTML='<option value="">Sınıf seçin</option>'+sortedClassList(DB.settings.classes||CLASS_LIST).map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join(''); keepValue(tcl,tclValue); }

@@ -453,7 +453,7 @@ window.writeVersionedScripts = function(paths) {
         <div class="row g-3">
           <div class="col-md-6"><label class="form-label">Öğretmen</label><select id="taskTeacher" class="form-select"></select></div>
           <div class="col-md-6"><label class="form-label">Görev Türü</label><select id="taskKind" class="form-select" onchange="onTaskKindChange()"></select></div>
-          <div class="col-12 d-none" id="taskGroupKindNew"><label class="form-label">Yeni Görev Türü</label><input id="taskKindNew" class="form-control" maxlength="60" placeholder="Örn: Proje, Zümre Başkanlığı, Sınav Görevi" oninput="onTaskKindChange()"></div>
+          <div class="col-12 d-none" id="taskGroupKindNew"><label class="form-label">Yeni Görev Türü</label><input id="taskKindNew" class="form-control" maxlength="60" placeholder="Örn: Proje, Zümre Başkanlığı, Sınav Görevi" oninput="onTaskKindChange()"><div class="form-text">"Sınıf Rehber Öğretmenliği", "Kulüp" veya "Proje" yazarsanız bilgi öğretmen kartındaki ilgili alana işlenir.</div></div>
           <div class="col-12"><div id="taskKindHint" class="form-text mt-0"></div></div>
           <div class="col-12" id="taskGroupClass"><label class="form-label">Sınıf</label><select id="taskClass" class="form-select"></select></div>
           <div class="col-12" id="taskGroupTitle"><label class="form-label" id="taskTitleLabel">Görev</label><input id="taskTitle" class="form-control"></div>
