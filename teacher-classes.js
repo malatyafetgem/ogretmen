@@ -27,11 +27,6 @@ function renderClassPicker(){
   box.innerHTML=`<div class="class-seg-group"><span class="class-seg-label">Sınıf</span><div class="class-seg">${gradeBtns}</div></div><div class="class-seg-group"><span class="class-seg-label">Şube</span><div class="class-seg">${classBtns}</div></div>`;
 }
 
-function classLink(className,label=''){
-  const cls=cleanClassName(className);
-  return `<a href="#classes" class="teacher-name-link" onclick="return goClassProfile('${escapeInlineJsString(cls)}')">${escapeHtml(label||cls)}</a>`;
-}
-
 function goClassProfile(className){
   const cls=cleanClassName(className);
   if(!cls) return false;
@@ -146,12 +141,6 @@ function classProgramSlotSpan(className, day, hourIndex, hours, slots, teacherId
   return span;
 }
 
-function classSlotHtml(s){
-  const t=teacherById(s.teacherId);
-  const note=scheduleNoteText(s);
-  return `<div class="class-slot"><strong>${escapeHtml(displaySubjectName(s.subject))}</strong><span>${teacherLink(t)}</span>${note?`<small>${escapeHtml(note)}</small>`:''}</div>`;
-}
-
 function classBoardSlotHtml(slots){
   const rawSubject=[...new Set(slots.map(s=>displaySubjectName(s.subject)))].join('/');
   const subject=rawSubject.length>12 ? [...new Set(slots.map(s=>subjectCode(s.subject)))].join('/') : rawSubject;
@@ -187,15 +176,3 @@ function buildClassSubjectTable(className){
   return `${rows?`<div class="table-responsive"><table class="table table-hover mb-0"><thead><tr><th>Ders</th><th>Öğretmen</th><th>Saat</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState('Bu sınıf için ders kaydı yok.')}`;
 }
 
-function openClassInReports(className){
-  sTab('reports');
-  setReportMode('schedule');
-  const view=getEl('scheduleViewMode'), teacher=getEl('scheduleTeacherFilter'), cls=getEl('scheduleClassFilter'), grade=getEl('scheduleGradeFilter'), day=getEl('scheduleDayFilter'), hour=getEl('scheduleHourFilter');
-  if(view) view.value='classList';
-  if(teacher) teacher.value='';
-  if(cls) cls.value=cleanClassName(className);
-  if(grade) grade.value='';
-  if(day) day.value='';
-  if(hour) hour.value='';
-  renderSchedule();
-}

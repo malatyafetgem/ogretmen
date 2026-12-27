@@ -162,7 +162,6 @@ body {
   border-bottom: var(--border-ink);
 }
 
-.top-icon-link,
 .version-pill,
 .top-action-link {
   min-height: 42px;
@@ -461,13 +460,9 @@ body {
   color: var(--c-blue);
 }
 
-.lesson-cell,
 .class-board-slot,
 .teacher-board-slot,
-.daily-lesson-card,
-.free-day-card,
-.free-slot-card,
-.profile-info-card {
+.daily-lesson-card {
   border: var(--border-ink);
   border-radius: var(--r);
 }
@@ -752,8 +747,7 @@ body {
 
   .class-board-slot,
   .teacher-board-slot,
-  .daily-lesson-card,
-  .lesson-cell {
+  .daily-lesson-card {
     background: #fff;
     border: var(--border-ink) !important;
     border-radius: var(--r);
@@ -762,8 +756,7 @@ body {
 
   .class-board-slot strong,
   .teacher-board-slot strong,
-  .daily-slot strong,
-  .lesson-cell strong {
+  .daily-slot strong {
     font-weight: 900;
     color: var(--c-ink);
     letter-spacing: -.02em;
@@ -771,21 +764,17 @@ body {
 
   .class-board-slot span,
   .teacher-board-slot span,
-  .daily-slot span,
-  .lesson-cell span,
-  .lesson-cell small {
+  .daily-slot span {
     color: var(--c-muted);
     font-weight: 700;
   }
 
-  .empty-cell,
   .class-board-empty,
   .teacher-board-empty {
     background: repeating-linear-gradient(135deg, #fff 0 7px, #f8fafc 7px 14px) !important;
     color: #9ca3af !important;
   }
 
-  .lesson-cell.duty-mark,
   .daily-lesson-card.duty-sheet,
   .duty-sheet {
     background: var(--c-orange) !important;
@@ -926,8 +915,7 @@ body {
   .free-query-card,
   .free-day-summary,
   .profile-info,
-  .info-line.profile-info,
-  .profile-info-card {
+  .info-line.profile-info {
     border: var(--border-ink) !important;
     border-radius: var(--r);
     background: #fff;
@@ -1268,7 +1256,6 @@ body {
     padding: 14px;
   }
 
-  .settings-filter-row,
   .settings-split-grid {
     gap: 14px;
   }
@@ -1352,22 +1339,14 @@ body {
     opacity: 1;
   }
 
-  .import-block,
   .ti-section,
-  .ti-preview-box,
-  .import-feedback-box {
+  .ti-preview-box {
     border: var(--border-ink) !important;
     border-radius: var(--r) !important;
     background: #fff;
     box-shadow: var(--shadow-brutal-xs);
   }
 
-  .import-block {
-    padding: 14px;
-  }
-
-  .import-block h4,
-  .import-block strong,
   .ti-section-head {
     font-weight: 900;
     color: var(--c-ink);
@@ -1410,15 +1389,6 @@ body {
     color: var(--c-ink);
   }
 
-  .btn-tc-reveal {
-    border: var(--border-ink);
-    border-radius: var(--r);
-    background: #fff;
-    color: var(--c-ink);
-    width: 30px;
-    height: 30px;
-  }
-
   .teacher-subjects-list {
     border: var(--border-ink);
     border-radius: var(--r);
@@ -1444,7 +1414,6 @@ body {
   .content-disclosure,
   .schedule-filter-details,
   .task-filter-details,
-  .import-block,
   .ti-section,
   .ti-preview-box {
     box-shadow: none;
@@ -1477,7 +1446,6 @@ body {
 
   .page-title-row p,
   .settings-group-head p,
-  .import-block p,
   .text-muted.small {
     font-size: .84rem;
     line-height: 1.45;
@@ -1485,8 +1453,7 @@ body {
 
   .card-title,
   .obs-panel .card-title,
-  .disclosure-title,
-  .import-block h4 {
+  .disclosure-title {
     font-size: .9rem;
   }
 
@@ -1529,25 +1496,17 @@ body {
   .profile-card > .card-body.profile-disclosures {
     padding: 13px !important;
   }
-
-  .import-block {
-    padding: 12px;
-  }
 }
 
 @media screen {
   .input-group .btn,
   .input-group .input-group-text,
-  .tc-eye-button,
-  button[onclick^="toggleTcVisibility"],
-  .btn-tc-reveal {
+  button[onclick^="toggleTcVisibility"] {
     box-shadow: none !important;
     transform: none !important;
   }
 
-  .tc-eye-button,
-  button[onclick^="toggleTcVisibility"],
-  .btn-tc-reveal {
+  button[onclick^="toggleTcVisibility"] {
     border: 0 !important;
     background: transparent !important;
     color: var(--c-muted) !important;
@@ -1733,7 +1692,6 @@ body {
   .card-title,
   .obs-panel .card-title,
   .disclosure-title,
-  .import-block h4,
   .settings-group-head h3 {
     font-weight: 780;
     letter-spacing: -.018em;
@@ -1818,7 +1776,6 @@ body {
   .class-board-slot strong,
   .teacher-board-slot strong,
   .daily-slot strong,
-  .lesson-cell strong,
   .sheet-cell-content strong {
     font-weight: 750 !important;
     letter-spacing: 0 !important;
@@ -1849,7 +1806,6 @@ body {
   .card-title,
   .obs-panel .card-title,
   .disclosure-title,
-  .import-block h4,
   .section-title-row h4 {
     font-weight: 700 !important;
     letter-spacing: 0 !important;
@@ -1917,9 +1873,7 @@ body {
 
 /* ── Dar tablolar: içeriğe göre boyutlanan sütunlar ── */
 .settings-section-panel .day-settings-table,
-.settings-section-panel .lesson-time-settings-table,
-.settings-section-panel .subject-settings-table,
-.settings-section-panel .shared-lessons-table {
+.settings-section-panel .lesson-time-settings-table {
   width: auto !important;
   min-width: 0 !important;
   table-layout: auto !important;
@@ -1963,11 +1917,7 @@ body {
 .settings-section-panel .day-settings-table th.no-print,
 .settings-section-panel .day-settings-table td.no-print,
 .settings-section-panel .lesson-time-settings-table th.no-print,
-.settings-section-panel .lesson-time-settings-table td.no-print,
-.settings-section-panel .subject-settings-table th.no-print,
-.settings-section-panel .subject-settings-table td.no-print,
-.settings-section-panel .shared-lessons-table th.no-print,
-.settings-section-panel .shared-lessons-table td.no-print {
+.settings-section-panel .lesson-time-settings-table td.no-print {
   white-space: nowrap;
   width: 1px; /* tarayıcı içeriğe göre genişletir, zorlamamak için 1px */
 }
@@ -1989,14 +1939,6 @@ body {
 }
 
 /* ── Ortak ders ayraç "+" sütunu: sadece "+" kadar ── */
-.settings-section-panel .shared-lessons-table th:nth-child(2),
-.settings-section-panel .shared-lessons-table td:nth-child(2) {
-  white-space: nowrap;
-  width: 1px;
-  padding-left: 4px !important;
-  padding-right: 4px !important;
-  text-align: center;
-}
 
 @media print {
   .card,
@@ -2274,7 +2216,6 @@ html { scroll-padding-top: 88px; }
 .task-sum-label { font-size:.78rem; font-weight:800; letter-spacing:.01em; }
 .task-sum-body strong { font-size:1.55rem; font-weight:900; line-height:1.1; }
 .task-sum-body small { font-size:.72rem; opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.task-legacy-note { margin-top:12px; padding:8px 12px; border:2px solid var(--c-orange); border-radius:var(--r); background:#fff7ed; font-size:.82rem; font-weight:600; }
 @media (max-width: 991.98px) { .task-sum-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 420px) { .task-sum-grid { grid-template-columns:1fr; } }
 
@@ -2300,14 +2241,6 @@ html { scroll-padding-top: 88px; }
    ═══════════════════════════════════════════════════════════ */
 .dash-header { display:flex; align-items:center; justify-content:space-between; gap:8px 12px; flex-wrap:wrap; }
 .dash-header .card-title { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:0; min-width:0; }
-.dash-badge {
-  display:inline-block; margin-left:6px; padding:1px 9px; border:1.5px solid var(--c-ink); border-radius:999px;
-  background:#fff; font-size:.7rem; font-weight:800; line-height:1.5; white-space:nowrap;
-}
-.dash-badge-live { background:var(--c-green); border-color:var(--c-green); color:#fff; }
-.dash-badge-muted { background:#f1f5f9; border-color:#cbd5e1; color:#64748b; }
-.dash-time { margin-left:6px; font-size:.74rem; font-weight:700; color:var(--c-muted); }
-.dash-context { font-size:.78rem; font-weight:800; color:var(--c-muted); }
 .dash-nav { display:inline-flex; border:var(--border-ink); border-radius:var(--r); overflow:hidden; background:#fff; box-shadow:var(--shadow-brutal-xs); flex:0 0 auto; }
 .dash-nav-btn {
   min-width:38px; height:36px; padding:0 10px; border:0; border-left:2px solid var(--c-ink); background:transparent;
@@ -2420,7 +2353,6 @@ html { scroll-padding-top: 88px; }
 .settings-table-scroll .settings-matrix thead th:last-child { background:#eef2f7; }
 .settings-table-scroll .settings-matrix td:first-child, .settings-table-scroll .settings-matrix th:first-child { position:sticky; left:0; z-index:2; background:#fff; }
 .settings-table-scroll .settings-matrix thead th:first-child { background:#eef2f7; }
-.settings-table:not(.settings-table-scroll-wide) .settings-matrix { margin-left:auto; margin-right:auto; }
 .settings-editor:not(.settings-centered) .settings-table-scroll:not(.settings-table-scroll-wide) .settings-matrix { margin-left:auto; margin-right:auto; width:auto; min-width:min(100%,520px); }
 
 /* Hızlı düzenleme */
@@ -2434,7 +2366,6 @@ html { scroll-padding-top: 88px; }
   color:#475569; font:inherit; font-size:.7rem; font-weight:800; cursor:pointer;
 }
 .class-program-pair-btn:hover { border-color:var(--c-ink); color:var(--c-ink); background:#f8fafc; }
-.class-program-cell.has-pair { background:#fffbea; border-radius:var(--r); }
 @media (max-width: 575.98px) { .class-program-cell { min-width:140px; } }
 
 /* ═══════════════════════════════════════════════════════════

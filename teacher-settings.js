@@ -10,14 +10,14 @@ function renderSettings(){
   getEl('settingsContent').innerHTML=`<div class="settings-page">
     ${settingsGroup('slate','fas fa-school','Genel','Okul bilgisi',`
       ${mkCard(`<div class="settings-school-row"><label for="settingsSchoolName" class="form-label mb-0"><i class="fas fa-school me-1 text-muted"></i>Okul Adı</label>
-        <input id="settingsSchoolName" type="text" class="form-control" value="${escapeHtml(DB.settings.schoolName||'')}" placeholder="Okul adını girin" oninput="DB.settings.schoolName=this.value.trim();saveDB();"></div>`)}`)}
+        <input id="settingsSchoolName" type="text" class="form-control" value="${escapeHtml(DB.settings.schoolName||'')}" placeholder="Okul adını girin" onchange="DB.settings.schoolName=this.value.trim();saveDB();"></div>`)}`)}
     ${settingsGroup('blue','fas fa-building-columns','Okul Yapısı','Günler, ders saatleri, dersler ve kısaltmalar, ortak dersler',`
       ${mkCard(disclosureSection({key:'settings-calendar',title:'Günler ve Ders Saatleri',icon:'fas fa-clock',meta:`${schoolDays().length} gün · ${schoolHours().length} ders saati`,content:buildCalendarSettings(),open:false}))}
       ${mkCard(disclosureSection({key:'settings-subjects',title:'Dersler ve Kısaltmalar',icon:'fas fa-book-open',meta:`${usedSubjectNames().length} ders`,content:buildSubjectSettings(),open:false}))}
       ${mkCard(disclosureSection({key:'settings-shared-lessons',title:'Ortak Ders Çiftleri',icon:'fas fa-link',meta:`${(DB.settings.sharedLessonPairs||[]).length} çift`,content:buildSharedLessonSettings(),open:false}))}`)}
     ${settingsGroup('green','fas fa-calendar-days','Program ve Nöbet','Ders programını hızlıca düzenleyin, nöbet çizelgesini oluşturun',`
       ${mkCard(disclosureSection({key:'settings-class-program',title:'Ders Programı Hızlı Düzenleme',icon:'fas fa-calendar-days',meta:dayValue,content:buildClassProgramSettings(dayValue),open:false}))}
-      ${mkCard(disclosureSection({key:'settings-duty',title:'Nöbet Düzeni',icon:'fas fa-clipboard-check',meta:`${dutyCount} nöbet`,content:buildDutySettings(),open:false}))}`)}
+      ${mkCard(disclosureSection({key:'settings-duty',title:'Nöbet Çizelgesi',icon:'fas fa-clipboard-check',meta:`${dutyCount} nöbet`,content:buildDutySettings(),open:false}))}`)}
     ${settingsGroup('orange','fas fa-user-tie','Öğretmenler','Excel aktarımlarında kullanılan öğretmen numaraları',`
       ${mkCard(disclosureSection({key:'settings-teacher-numbers',title:'Öğretmen Numaraları',icon:'fas fa-hashtag',meta:`${DB.teachers.length} öğretmen`,content:buildTeacherNumberSettings(),open:false}))}`)}
     ${settingsGroup('purple','fas fa-file-excel','Excel ile Aktarım','İçe aktarma sihirbazları ve tüm verinin Excel çıktısı',`
@@ -188,6 +188,26 @@ function saveCalendarSettings(){
   }
   if(!times.length){ showToast('En az bir ders saati tanımlı olmalı.','warning'); return; }
   times.sort((a,b)=>a.hour-b.hour);
+  // Kaldırılan gün/saatlerdeki dersler hiçbir ekranda görünmez; sessizce yetim bırakmak yerine sor ve sil
+  const oldDays=schoolDays(), oldHours=schoolHours().map(Number);
+  const removedDays=oldDays.filter(d=>!dayKeys.has(plainKey(d))&&!dayMap.has(d));
+  const removedHours=oldHours.filter(h=>!hourKeys.has(h));
+  const orphanLessons=DB.schedules.filter(sc=>removedDays.includes(sc.day)||removedHours.includes(Number(sc.hour)));
+  const affectedTeachers=DB.teachers.filter(t=>removedDays.includes(t.dutyDay)||removedDays.includes(t.freeDay));
+  if(orphanLessons.length||affectedTeachers.length){
+    const parts=[];
+    if(removedDays.length) parts.push(`Kaldırılan günler: ${removedDays.join(', ')}`);
+    if(removedHours.length) parts.push(`Kaldırılan ders saatleri: ${removedHours.join(', ')}`);
+    const msg=`${parts.join('\n')}\n\n${orphanLessons.length} ders kaydı silinecek`+(affectedTeachers.length?`, ${affectedTeachers.length} öğretmenin nöbet/boş gün bilgisi temizlenecek`:'')+`.\nÖnce mevcut verinin yedeği indirilecek. Devam edilsin mi?\n\n(Bir saati yalnızca yeniden numaralandırmak istiyorsanız iptal edip önce o saatteki dersleri taşıyın.)`;
+    if(!confirm(msg)) return;
+    downloadAutoBackup('gun-saat-silme-oncesi');
+    const orphanIds=new Set(orphanLessons.map(x=>x.id));
+    DB.schedules=DB.schedules.filter(sc=>!orphanIds.has(sc.id));
+    affectedTeachers.forEach(t=>{
+      if(removedDays.includes(t.dutyDay)){ t.dutyDay=''; t.dutyPlace=''; }
+      if(removedDays.includes(t.freeDay)) t.freeDay='';
+    });
+  }
   dayMap.forEach((newDay,oldDay)=>{
     DB.schedules.forEach(s=>{ if(s.day===oldDay) s.day=newDay; });
     DB.teachers.forEach(t=>{ if(t.dutyDay===oldDay) t.dutyDay=newDay; if(t.freeDay===oldDay) t.freeDay=newDay; });
@@ -206,7 +226,7 @@ function buildDutySettings(){
   const assignments={};
   DB.teachers.forEach(t=>{ if(t.dutyDay&&t.dutyPlace) assignments[`${t.dutyPlace}__${t.dutyDay}`]=t.id; });
   const rows=getDutyPlaces().map((place,i)=>dutyPlaceRow(place,i,assignments)).join('');
-  return `<div class="settings-editor"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addDutyPlaceRow()">Satır Ekle</button><button class="btn btn-sm btn-primary" onclick="saveDutyMatrix()">Kaydet</button></div><div class="settings-editor-body"><div class="settings-scroll-hint no-print"><i class="fas fa-arrows-left-right"></i> Yana kaydırın</div><p class="text-muted small">Sütunlar günleri, satırlar nöbet yerlerini gösterir. Nöbet yeri adını değiştirip kaydedebilir veya yeni satır ekleyebilirsiniz.</p><div class="settings-table-scroll settings-table-scroll-wide"><table class="table settings-matrix mb-0 duty-settings-table"><thead><tr><th>Nöbet Yeri</th>${days.map(d=>`<th>${d}</th>`).join('')}<th class="no-print">İşlem</th></tr></thead><tbody id="dutyMatrixBody">${rows}</tbody></table></div></div></div>`;
+  return `<div class="settings-editor"><div class="settings-editor-toolbar no-print"><button class="btn btn-sm btn-outline-secondary" onclick="addDutyPlaceRow()">Satır Ekle</button><button class="btn btn-sm btn-primary" onclick="saveDutyMatrix()">Kaydet</button></div><div class="settings-editor-body"><div class="settings-scroll-hint no-print"><i class="fas fa-arrows-left-right"></i> Yana kaydırın</div><p class="text-muted small">Sütunlar günleri, satırlar nöbet yerlerini gösterir. Nöbet yeri adını değiştirip kaydedebilir veya yeni satır ekleyebilirsiniz. Bir öğretmene yalnızca <strong>bir</strong> nöbet günü atanabilir.</p><div class="settings-table-scroll settings-table-scroll-wide"><table class="table settings-matrix mb-0 duty-settings-table"><thead><tr><th>Nöbet Yeri</th>${days.map(d=>`<th>${d}</th>`).join('')}<th class="no-print">İşlem</th></tr></thead><tbody id="dutyMatrixBody">${rows}</tbody></table></div></div></div>`;
 }
 
 function dutyPlaceRow(place,index,assignments={}){
@@ -304,9 +324,9 @@ function classProgramRow(className,originalClass,day,index,activeClass=''){
     const second=items[1]||null;
     const note=preserveMulti?`<small class="text-muted">${items.length} kayıt - ayrıntılı düzenleyin</small>`:'';
     const time=lessonTimeByHour(hour);
-    return `<td class="class-program-slot" data-hour-label="${escapeHtml(hour+'. Ders'+(time?.start?' · '+time.start+(time.end?'–'+time.end:''):''))}"><div class="class-program-cell${preserveMulti?' class-program-cell-multi':''}" data-preserve-multi="${preserveMulti?'1':'0'}" ${preserveMulti?'title="Bu saatte ikiden fazla kayıt var; ayrıntılı ders programı ekranından düzenleyin."':''}>${classProgramEntryHtml(items[0]||null,0,hour,preserveMulti)}<div class="class-program-extra${second?'':' d-none'}">${classProgramEntryHtml(second,1,hour,preserveMulti)}</div>${preserveMulti?note:`<button type="button" class="class-program-pair-btn no-print" onclick="toggleClassProgramPair(this)">${second?'− Ortak':'＋ Ortak'}</button>`}</div></td>`;
+    return `<td class="class-program-slot" data-hour-label="${escapeHtml(hour+'. Ders'+(time?.start?' · '+time.start+(time.end?'–'+time.end:''):''))}"><div class="class-program-cell${preserveMulti?' class-program-cell-multi':''}" data-preserve-multi="${preserveMulti?'1':'0'}" ${preserveMulti?'title="Bu saatte ikiden fazla kayıt var; ayrıntılı ders programı ekranından düzenleyin."':''}>${classProgramEntryHtml(items[0]||null,0,hour,preserveMulti)}<div class="class-program-extra${second?'':' d-none'}">${second?classProgramEntryHtml(second,1,hour,preserveMulti):''}</div>${preserveMulti?note:`<button type="button" class="class-program-pair-btn no-print" onclick="toggleClassProgramPair(this)">${second?'− Ortak':'＋ Ortak'}</button>`}</div></td>`;
   }).join('');
-  return `<tr class="class-program-row${className&&className===activeClass?' mobile-active':''}" data-original-class="${escapeHtml(originalClass||'')}" data-row="${index}"><td class="place-cell" data-hour-label="Sınıf"><input class="form-control form-control-sm class-name-input" value="${escapeHtml(className||'')}" placeholder="Örn: 9A"></td>${cells}<td class="no-print class-program-delete"><button class="btn btn-sm btn-outline-danger" onclick="removeSettingsRow(this)"><i class="fas fa-trash me-1"></i>Sınıfı Sil</button></td></tr>`;
+  return `<tr class="class-program-row${className&&className===activeClass?' mobile-active':''}" data-original-class="${escapeHtml(originalClass||'')}" data-row="${index}"><td class="place-cell" data-hour-label="Sınıf"><input class="form-control form-control-sm class-name-input" value="${escapeHtml(className||'')}" placeholder="Örn: 9A"></td>${cells}<td class="no-print class-program-delete"><button class="btn btn-sm btn-outline-danger" onclick="removeClassProgramRow(this)"><i class="fas fa-trash me-1"></i>Sınıfı Sil</button></td></tr>`;
 }
 
 // Mobil: tablo yerine her seferinde tek sınıf kartı gösterilir; sınıf Sınıf + Şube düğmeleriyle seçilir
@@ -333,11 +353,25 @@ function selectClassProgramMobileGrade(grade){
   selectClassProgramMobile(list.find(c=>c.slice(String(grade).length)===suffix)||list[0]);
 }
 
+// Sınıf satırını kaldır: kaydedilince tüm günlerdeki dersleri silineceği için bunu açıkça söyle
+function removeClassProgramRow(btn){
+  if(!requireSettingsAdmin()) return;
+  const row=btn.closest('tr');
+  const original=row?.dataset.originalClass||'';
+  const lessons=original?DB.schedules.filter(sc=>sc.className===original).length:0;
+  const msg=original?`"${original}" sınıfı listeden kaldırılacak. Kaydet'e bastığınızda bu sınıfın tüm günlerdeki ${lessons} ders kaydı silinir. Devam edilsin mi?`:'Bu yeni sınıf satırı kaldırılacak.';
+  if(row&&confirm(msg)){ const wasActive=row.classList.contains('mobile-active'); row.remove(); if(wasActive) document.querySelector('#classProgramBody .class-program-row')?.classList.add('mobile-active'); updateClassProgramConflictWarnings(); }
+}
+
 function toggleClassProgramPair(btn){
   const cell=btn.closest('.class-program-cell');
   const extra=cell?.querySelector('.class-program-extra');
   if(!extra) return;
   const willShow=extra.classList.contains('d-none');
+  if(willShow&&!extra.firstElementChild){          // ikinci öğretmen/ders seçimleri ilk kullanımda üretilir (sayfayı hafif tutar)
+    const hour=cell.querySelector('[data-role="teacher"]')?.dataset.hour||'';
+    extra.innerHTML=classProgramEntryHtml(null,1,hour,false);
+  }
   extra.classList.toggle('d-none',!willShow);
   btn.textContent=willShow?'− Ortak':'＋ Ortak';
   if(!willShow){
@@ -487,7 +521,23 @@ function saveClassProgramMatrix(){
     if(!confirm(`Şu ders çiftleri "Ortak Ders Çiftleri" listesinde tanımlı değil:\n\n${list}\n\nOrtak ders olarak eklensin mi?`)) return;
     DB.settings.sharedLessonPairs=normalizeSharedLessonPairs([...(DB.settings.sharedLessonPairs||[]),...missingPairs.values()]);
   }
-  maps.forEach(m=>{ if(m.oldName&&m.oldName!==m.className) DB.schedules.forEach(s=>{ if(s.className===m.oldName) s.className=m.className; }); });
+  const allowed=new Set(classNames), oldSet=new Set(oldClasses);
+  // Kaldırılan sınıflar: tüm günlerdeki dersleri silinir, rehber öğretmen ataması temizlenir (önce onay + yedek)
+  const renamedFrom=new Set(maps.filter(m=>m.oldName).map(m=>m.oldName));
+  const removedClasses=oldClasses.filter(c=>!allowed.has(c)&&!renamedFrom.has(c));
+  if(removedClasses.length){
+    const lessons=DB.schedules.filter(sc=>removedClasses.includes(sc.className)).length;
+    const advisors=DB.teachers.filter(t=>removedClasses.includes(cleanClassName(t.classAdvisor))).length;
+    if(!confirm(`Kaldırılan sınıflar: ${removedClasses.join(', ')}\n\nBu sınıfların TÜM günlerdeki ${lessons} ders kaydı silinecek`+(advisors?`, ${advisors} öğretmenin sınıf rehberliği ataması kaldırılacak`:'')+`.\nÖnce mevcut verinin yedeği indirilecek. Devam edilsin mi?`)) return;
+    downloadAutoBackup('sinif-silme-oncesi');
+    DB.teachers.forEach(t=>{ if(removedClasses.includes(cleanClassName(t.classAdvisor))) t.classAdvisor=''; });
+  }
+  maps.forEach(m=>{
+    if(m.oldName&&m.oldName!==m.className){
+      DB.schedules.forEach(sc=>{ if(sc.className===m.oldName) sc.className=m.className; });
+      DB.teachers.forEach(t=>{ if(cleanClassName(t.classAdvisor)===m.oldName) t.classAdvisor=m.className; });   // yeniden adlandırılan sınıfın rehberi de taşınır
+    }
+  });
   const preservedSchedules=[];
   maps.forEach(m=>{
     schoolHours().forEach(hour=>{
@@ -495,7 +545,6 @@ function saveClassProgramMatrix(){
       classProgramSlotItems(m.className,day,hour).forEach(s=>preservedSchedules.push({...s}));
     });
   });
-  const allowed=new Set(classNames), oldSet=new Set(oldClasses);
   DB.schedules=DB.schedules.filter(s=>!(oldSet.has(s.className)&&!allowed.has(s.className)));
   // Yönetilen sınıfların seçili gündeki kayıtları yeniden yazılır
   DB.schedules=DB.schedules.filter(s=>!(allowed.has(s.className)&&s.day===day));
@@ -717,7 +766,7 @@ let _tiPendingData = null; // önizleme verisi
 
 // Sistem alanı map: key → { label, header (tahmin için), fieldKey (teacher objesindeki alan adı) }
 const TI_SYSTEM_FIELDS = [
-  { key:'classAdvisor', label:'Sınıf',         header:'SINIFI',        fieldKey:'classAdvisor' },
+  { key:'classAdvisor', label:'Sınıf Rehber Öğretmenliği', header:'SINIFI',        fieldKey:'classAdvisor' },
   { key:'club',         label:'Kulüp',         header:'KULÜP',         fieldKey:'club' },
   { key:'project',      label:'Proje',         header:'PROJE',         fieldKey:'project' },
   { key:'freeDay',      label:'Boş Gün',       header:'BOŞ GÜN',       fieldKey:'freeDay' },
@@ -770,13 +819,50 @@ function importTeacherFile(e){
 }
 
 // Ortak yardımcı: başlık tahmin eder
-function _tiGuess(label){
-  const norm = s => s.toLocaleLowerCase('tr-TR').replace(/[\s\.]+/g,'');
-  const t = norm(label);
-  return _tiHeaders.find(col => norm(col) === t || norm(col).includes(t)) || '';
+/* ── Sütun eşleştirme (üç içe aktarma sihirbazı için ortak) ───────────
+   1) Başlık adı eşanlamlılardan biriyle BİREBİR eşleşirse o sütun seçilir (büyük/küçük harf ve boşluk önemsiz)
+   2) Bulunamazsa yalnızca uzun adlar (5+ karakter) için "içerir" araması yapılır;
+      kısa adlar ("DERS", "AD") yanlışlıkla "Ders Saati" gibi başka sütuna bağlanmaz. */
+const IMPORT_GUESS_ALIASES={
+  'ÖĞRETMEN NO':['ÖĞRETMEN NO','ÖĞRETMEN NUMARASI','NO'],
+  'SINIFI':['SINIFI','SINIF','SINIF REHBER ÖĞRETMENLİĞİ','SINIF ÖĞRETMENLİĞİ'],
+  'KULÜP':['KULÜP','KULÜBÜ'],
+  'PROJE':['PROJE','PROJESİ'],
+  'ADI':['ADI','AD'],
+  'SOYADI':['SOYADI','SOYAD'],
+  'BRANŞI':['BRANŞI','BRANŞ'],
+  'ROLÜ':['ROLÜ','ROL'],
+  'SINIF':['SINIF'],
+  'GÜN':['GÜN'],
+  'DERS':['DERS','DERS ADI'],
+  'DERS SAATİ':['DERS SAATİ','SAAT','DERS SAAT'],
+  'BAŞLANGIÇ':['BAŞLANGIÇ','BAŞLANGIÇ SAATİ','BAŞLANGIÇ TARİHİ'],
+  'BİTİŞ':['BİTİŞ','BİTİŞ SAATİ','BİTİŞ TARİHİ'],
+  'NOT':['NOT','AÇIKLAMA']
+};
+function guessImportColumn(headers,...labels){
+  const norm=x=>String(x).toLocaleLowerCase('tr-TR').replace(/[\s\.\:\-_]+/g,'');
+  const wanted=labels.flatMap(l=>IMPORT_GUESS_ALIASES[l]||[l]).map(norm);
+  for(const w of wanted){ const hit=headers.find(col=>norm(col)===w); if(hit) return hit; }
+  for(const w of wanted){ if(w.length>5){ const hit=headers.find(col=>norm(col).includes(w)); if(hit) return hit; } }
+  return '';
+}
+// Aynı sütun iki alana seçilmişse uyarı metni döndürür
+function duplicateColumnMessage(pairs){
+  const used=new Map();
+  for(const [label,col] of pairs.filter(x=>x[1])){
+    if(used.has(col)) return `"${col}" sütunu hem "${used.get(col)}" hem "${label}" için seçilmiş. Her alan için ayrı sütun seçin.`;
+    used.set(col,label);
+  }
+  return '';
+}
+function importMappingHtml(pairs){
+  const chips=pairs.filter(x=>x[1]).map(([label,col])=>`<span class="soft-chip"><strong>${escapeHtml(label)}</strong> ← ${escapeHtml(col)}</span>`).join('');
+  return `<div class="mt-3"><div class="small text-muted mb-1">Sütun eşleştirmesi</div><div class="chip-wrap">${chips}</div></div>`;
 }
 
-// Ortak yardımcı: sütun <option> listesi
+function _tiGuess(label){ return guessImportColumn(_tiHeaders,label); }
+
 function _tiColOpts(selected='', allowEmpty=false){
   let html = allowEmpty ? '<option value="">— Boş Geç —</option>' : '<option value="">— Sütun Seçin —</option>';
   _tiHeaders.forEach(col => {
@@ -888,6 +974,8 @@ function tiWizardNav(dir){
     if(!getEl('tiColFirst')?.value)  { showToast('Adı sütununu seçin.','warning'); return; }
     if(!getEl('tiColLast')?.value)   { showToast('Soyadı sütununu seçin.','warning'); return; }
     if(!getEl('tiColBranch')?.value) { showToast('Branşı sütununu seçin.','warning'); return; }
+    const dup=duplicateColumnMessage([['Öğretmen No',getEl('tiColNo')?.value],['Adı',getEl('tiColFirst').value],['Soyadı',getEl('tiColLast').value],['Branşı',getEl('tiColBranch').value],['Rolü',getEl('tiColRole')?.value]]);
+    if(dup){ showToast(dup,'warning',8000); return; }
     _tiSaveStep1();
   }
   if(_tiWizardStep === 1 && dir === -1){
@@ -1042,6 +1130,7 @@ function processTeacherImport(){
     </table></div>`;
   }
 
+  html += importMappingHtml([['Öğretmen No',colNo],['Adı',colFirst],['Soyadı',colLast],['Branşı',colBranch],['Rolü',colRole],...extraMappings.map(m=>[m.label,m.col])]);
   getEl('teacherImportPreviewBody').innerHTML = html;
   bootstrap.Modal.getOrCreateInstance(getEl('teacherImportWizardModal')).hide();
   bootstrap.Modal.getOrCreateInstance(getEl('teacherImportPreviewModal')).show();
@@ -1091,7 +1180,7 @@ function backToTeacherImportWizard(){
 }
 function downloadTeacherTemplate(){
   if(!window.XLSX){ showToast('Şablon üretmek için XLSX kütüphanesi gerekir.','warning'); return; }
-  const header=['ÖĞRETMEN NO','ADI','SOYADI','BRANŞI','SINIFI','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ'];
+  const header=['ÖĞRETMEN NO','ADI','SOYADI','BRANŞI','SINIF REHBER ÖĞRETMENLİĞİ','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ'];
   const rows=[
     [1,'Ayşe','YILMAZ','Matematik','9A','Satranç','','Cuma','Salı','Bahçe'],
     ['','Mehmet','DEMİR','Fizik','','','TÜBİTAK 4006','','','']
@@ -1102,7 +1191,7 @@ function downloadTeacherTemplate(){
     ['Alan','Açıklama'],
     ['ÖĞRETMEN NO','İsteğe bağlı. Doluysa o numaralı öğretmen güncellenir; boşsa yeni öğretmen eklenir ve sıradaki numara verilir.'],
     ['ADI / SOYADI / BRANŞI','Zorunlu.'],
-    ['SINIFI','Sınıf rehber öğretmeni olduğu sınıf (örn. 10B).'],
+    ['SINIF REHBER ÖĞRETMENLİĞİ','Rehber öğretmen olduğu sınıf (örn. 10B).'],
     ['KULÜP / PROJE','Birden fazlaysa virgülle ayırın.'],
     ['BOŞ GÜN / NÖBET GÜNÜ','Ayarlar > Günler bölümündeki gün adlarından biri.']
   ]);
@@ -1129,82 +1218,6 @@ function downloadScheduleTemplate(){
   const wb=XLSX.utils.book_new(), ws=XLSX.utils.json_to_sheet(example,{header:SCHEDULE_IMPORT_FIELDS});
   XLSX.utils.book_append_sheet(wb,ws,'Ders Programı');
   XLSX.writeFile(wb,'ders-programi-sablonu.xlsx');
-}
-function importScheduleFile(e){
-  if(!requireSettingsAdmin()){ e.target.value=''; return; }
-  const f=e.target.files&&e.target.files[0];
-  if(!f) return;
-  if(!window.XLSX){ showToast('Excel içe aktarma için internet bağlantısı veya XLSX kütüphanesi gerekir.','warning',6000); e.target.value=''; return; }
-  showBusyState('Ders programı dosyası okunuyor','Satırlar ve çakışmalar kontrol ediliyor.');
-  const r=new FileReader();
-  r.onerror=()=>{ showImportResult('Ders programı dosyası okunamadı',['Dosyayı yeniden seçip deneyin.'],'danger'); e.target.value=''; };
-  r.onload=ev=>{
-    try{
-      const wb=XLSX.read(ev.target.result,{type:'array'}), ws=wb.Sheets[wb.SheetNames[0]], rows=XLSX.utils.sheet_to_json(ws,{defval:''});
-      const parsed=parseScheduleRows(rows);
-      if(parsed.errors.length){
-        renderScheduleImportFeedback(parsed.errors,'danger');
-        showImportResult('Ders programı içe aktarılmadı',[`${parsed.errors.length} satır kontrol edilmeli.`],'warning');
-        e.target.value='';
-        return;
-      }
-      const mode=getEl('scheduleImportMode')?.value||'replace';
-      const nextSchedules=mode==='append' ? [...DB.schedules,...parsed.items] : parsed.items;
-      const conflicts=scheduleImportConflicts(nextSchedules);
-      if(conflicts.length){
-        renderScheduleImportFeedback(conflicts,'danger');
-        showImportResult('Ders programı içe aktarılmadı',['Çakışma bulunduğu için işlem durduruldu.'],'warning');
-        e.target.value='';
-        return;
-      }
-      applyImportedSchedule(parsed,mode);
-      renderScheduleImportFeedback([`${parsed.items.length} ders kaydı içe aktarıldı.`, `${parsed.classes.length} sınıf, ${parsed.subjects.length} ders ve ${parsed.lessonTimes.length} ders saati işlendi.`],'success');
-      showImportResult('Ders programı içe aktarma tamamlandı',[`${parsed.items.length} ders kaydı`, `${parsed.classes.length} sınıf`, `${parsed.subjects.length} ders`],'success');
-    }catch(err){
-      renderScheduleImportFeedback(['Dosya okunamadı. Başlıkları ve ilk sayfayı kontrol edin.'],'danger');
-      showImportResult('Ders programı dosyası okunamadı',['Başlıkları ve ilk sayfayı kontrol edin.'],'danger');
-    }
-    e.target.value='';
-  };
-  r.readAsArrayBuffer(f);
-}
-function parseScheduleRows(rows){
-  const items=[], errors=[], classes=new Map(), subjects=new Map(), lessonTimes=new Map();
-  rows.forEach((row,index)=>{
-    const line=index+2, get=rowLookup(row);
-    const className=cleanClassName(get('SINIF','Sınıf'));
-    const rawDay=get('GÜN','Gün');
-    const day=schoolDays().find(d=>plainKey(d)===plainKey(rawDay))||'';
-    const hour=Number(get('DERS SAATİ','Ders Saati','Saat'));
-    const teacher=teacherByNo(get('ÖĞRETMEN NO','Öğretmen No','NO'));
-    const rawSubject=get('DERS','Ders');
-    const subject=rawSubject?normalizeSubjectName(rawSubject, teacher?.id||''):'';
-    const start=get('BAŞLANGIÇ','Başlangıç');
-    const end=get('BİTİŞ','Bitiş');
-    const note=get('NOT','Not');
-    if(!className) errors.push(`${line}. satır: sınıf boş.`);
-    if(!day) errors.push(`${line}. satır: gün tanınmadı (${rawDay||'boş'}).`);
-    if(!Number.isFinite(hour)||hour<=0) errors.push(`${line}. satır: ders saati geçersiz.`);
-    if(!teacher) errors.push(`${line}. satır: Öğretmen No bulunamadı veya geçersiz.`);
-    if(!subject) errors.push(`${line}. satır: ders boş.`);
-    if((start&&!end)||(!start&&end)) errors.push(`${line}. satır: başlangıç ve bitiş birlikte girilmeli.`);
-    if(start&&end&&timeToMinutes(start)>=timeToMinutes(end)) errors.push(`${line}. satır: bitiş saati başlangıçtan sonra olmalı.`);
-    if(errors.length && errors[errors.length-1].startsWith(`${line}.`)) return;
-    if(!schoolHours().includes(hour) && !(start&&end)) errors.push(`${line}. satır: ${hour}. ders sistemde yok; yeni saat için başlangıç ve bitiş girilmeli.`);
-    if(errors.length && errors[errors.length-1].startsWith(`${line}.`)) return;
-    if(start&&end){
-      const existing=lessonTimes.get(hour);
-      const pair=`${start}-${end}`;
-      if(existing&&existing!==pair){ errors.push(`${line}. satır: ${hour}. ders için farklı saat aralıkları var.`); return; }
-      lessonTimes.set(hour,pair);
-    }
-    classes.set(className,className);
-    subjects.set(plainKey(subject),subject);
-    const time=lessonTimeByHour(hour);
-    items.push({id:uid('s'),teacherId:teacher.id,className,subject,day,hour,startTime:start||time?.start||'',endTime:end||time?.end||'',note});
-  });
-  if(!rows.length) errors.push('Dosyada okunabilir ders kaydı bulunamadı.');
-  return {items,errors,classes:[...classes.values()],subjects:[...subjects.values()],lessonTimes:[...lessonTimes.entries()].map(([hour,pair])=>{ const [start,end]=pair.split('-'); return {hour:Number(hour),start,end}; })};
 }
 function scheduleImportConflicts(items){
   const issues=[], byTeacher=new Map(), byClass=new Map();
@@ -1246,20 +1259,28 @@ function applyImportedSchedule(parsed,mode){
   hydrateStaticSelects();
   renderAll();
 }
-function renderScheduleImportFeedback(lines,type='info'){
-  const target=getEl('scheduleImportFeedback');
-  if(!target) return;
-  const list=(lines||[]).slice(0,8).map(line=>`<li>${escapeHtml(line)}</li>`).join('');
-  target.innerHTML=list?`<div class="import-feedback-box feedback-${type}"><strong>${type==='success'?'İçe aktarma tamamlandı':'İçe aktarma kontrolü'}</strong><ul>${list}</ul>${lines.length>8?`<span>İlk 8 kayıt gösteriliyor.</span>`:''}</div>`:'';
+function backupFileName(tag='yedek'){
+  const stamp=new Date().toISOString().slice(0,16).replace(/[:T]/g,'-'), version=window.OBS_APP_VERSION||'yerel';
+  return `ogretmen-bilgi-${tag}-${version}-${stamp}.json`;
+}
+function downloadJson(data,fileName){
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download=fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 }
 function exportBackup(){
-  const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'}), a=document.createElement('a');
-  const stamp=new Date().toISOString().slice(0,10), version=window.OBS_APP_VERSION||'yerel';
-  a.href=URL.createObjectURL(blob);
-  a.download=`ogretmen-bilgi-yedek-${version}-${stamp}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
+  downloadJson(dbForStorage(DB),backupFileName('yedek'));
   showToast('Yedek indirildi.','success');
+}
+// Veri silen/değiştiren işlemlerden önce otomatik yedek indirir (veri varsa)
+function downloadAutoBackup(reason){
+  if(!DB.teachers.length&&!DB.schedules.length&&!(DB.tasks||[]).length) return false;
+  try{ downloadJson(dbForStorage(DB),backupFileName('otomatik-'+reason)); showToast('İşlemden önce mevcut verinin yedeği indirildi.','info',5000); return true; }
+  catch(e){ return false; }
 }
 
 /* ── Excel'e Aktar: sayfa kaydı ──────────────────────────────
@@ -1276,9 +1297,9 @@ function exportSheetDefs(){
       ['Ders kaydı sayısı',DB.schedules.length],
       ['Görev sayısı',allTaskRows().length],
       ['Sınıf sayısı',(DB.settings.classes||[]).length]]})},
-    {key:'teachers',label:'Öğretmenler',icon:'fas fa-user-tie',count:()=>`${DB.teachers.length} öğretmen`,build:()=>({name:'Öğretmenler',cols:[14,14,14,18,12,14,24,22,16,20,12,24,30],rows:[
-      ['Ad','Soyad','Öğretmen No','Branş','Rol','Sınıf Öğretmenliği','Kulüp','Proje','Nöbet Günü','Nöbet Yeri','Boş Gün','Program Notu','Verdiği Dersler'],
-      ...sortedTeachers().map(t=>[t.firstName||'',t.lastName||'',t.no||'',t.branch||'',t.role||'',t.classAdvisor||'',t.club||'',t.project||'',t.dutyDay||'',t.dutyPlace||'',t.freeDay||'',t.scheduleNote||'',(t.subjects||[]).join(', ')])]})},
+    {key:'teachers',label:'Öğretmenler',icon:'fas fa-user-tie',count:()=>`${DB.teachers.length} öğretmen`,build:()=>({name:'Öğretmenler',cols:[13,14,14,18,12,24,24,22,14,16,12,24,30],rows:[
+      ['Öğretmen No','Adı','Soyadı','Branşı','Rolü','Sınıf Rehber Öğretmenliği','Kulüp','Proje','Nöbet Günü','Nöbet Yeri','Boş Gün','Program Notu','Verdiği Dersler'],
+      ...sortedTeachers().map(t=>[t.no||'',t.firstName||'',t.lastName||'',t.branch||'',t.role||'',t.classAdvisor||'',t.club||'',t.project||'',t.dutyDay||'',t.dutyPlace||'',t.freeDay||'',t.scheduleNote||'',(t.subjects||[]).join(', ')])]})},
     {key:'schedule',label:'Ders Programı',icon:'fas fa-calendar-days',count:()=>`${DB.schedules.length} kayıt`,build:()=>{
       const order=schoolDays();
       const sorted=[...DB.schedules].sort((a,b)=>teacherName(teacherById(a.teacherId)).localeCompare(teacherName(teacherById(b.teacherId)),'tr')||order.indexOf(a.day)-order.indexOf(b.day)||Number(a.hour)-Number(b.hour));
@@ -1288,7 +1309,7 @@ function exportSheetDefs(){
     {key:'tasks',label:'Görevler',icon:'fas fa-list-check',count:()=>`${allTaskRows().length} görev`,build:()=>({name:'Görevler',cols:[22,13,18,26,30,14,12,12,32],rows:[
       ['Ad Soyad','Öğretmen No','Branş','Görev Türü','Görev','Rol / Üyelik','Başlangıç','Bitiş','Açıklama'],
       ...allTaskRows().sort(taskRowsCompare).map(row=>{ const t=teacherById(row.teacherId); return [t?teacherName(t):'',t?.no||'',t?.branch||'',row.kind||'',row.title||'',row.role||'',row.startDate||'',row.endDate||'',row.description||'']; })]})},
-    {key:'duty',label:'Nöbet Düzeni',icon:'fas fa-clipboard-check',count:()=>`${DB.teachers.filter(t=>t.dutyDay&&t.dutyPlace).length} nöbet`,build:()=>({name:'Nöbet Düzeni',cols:[24,...days.map(()=>22)],rows:[
+    {key:'duty',label:'Nöbet Çizelgesi',icon:'fas fa-clipboard-check',count:()=>`${DB.teachers.filter(t=>t.dutyDay&&t.dutyPlace).length} nöbet`,build:()=>({name:'Nöbet Çizelgesi',cols:[24,...days.map(()=>22)],rows:[
       ['Nöbet Yeri',...days],
       ...dutyPlaceList().map(place=>[place,...days.map(day=>{ const t=DB.teachers.find(x=>x.dutyDay===day&&dutyPlaceKey(x.dutyPlace)===dutyPlaceKey(place)); return t?teacherName(t):''; })])]})},
     {key:'classes',label:'Sınıflar',icon:'fas fa-users',count:()=>`${(DB.settings.classes||[]).length} sınıf`,build:()=>({name:'Sınıflar',cols:[10,10,28,14,18],rows:[
@@ -1350,6 +1371,9 @@ function importBackup(e){
     try{
       const d=JSON.parse(ev.target.result);
       if(!Array.isArray(d.teachers)||!Array.isArray(d.schedules)) throw Error();
+      hideBusyState();
+      if(!confirm(`Yedek dosyasında ${d.teachers.length} öğretmen, ${d.schedules.length} ders kaydı ve ${(d.tasks||[]).length} görev var.\n\nMevcut tüm veri (${DB.teachers.length} öğretmen, ${DB.schedules.length} ders kaydı) bu yedekle DEĞİŞTİRİLECEK. Önce mevcut verinin yedeği indirilecek. Devam edilsin mi?`)){ e.target.value=''; return; }
+      downloadAutoBackup('geri-yukleme-oncesi');
       DB=normalizeDB(d);
       saveDB();
       renderAll();
@@ -1361,7 +1385,16 @@ function importBackup(e){
   };
   r.readAsText(f,'utf-8');
 }
-function resetAllData(){ if(!requireSettingsAdmin())return; if(!confirm('Tüm veriler silinsin mi?'))return; showBusyState('Veriler sıfırlanıyor','Yerel ve bulut kayıtları güncelleniyor.'); DB=makeEmptyDB(); saveDB(); renderAll(); showImportResult('Veriler sıfırlandı',['Sistem boş başlangıç durumuna döndü.'],'success'); }
+function resetAllData(){
+  if(!requireSettingsAdmin()) return;
+  const text=`Tüm veriler (${DB.teachers.length} öğretmen, ${DB.schedules.length} ders kaydı, ${allTaskRows().length} görev ve ayarlar) bulut dahil silinecek. Bu işlem geri alınamaz.\n\nÖnce mevcut verinin yedeği indirilecek.\nDevam etmek için SİL yazın:`;
+  const answer=prompt(text);
+  if(answer===null||plainKey(answer)!=='sil'){ if(answer!==null) showToast('Onay metni "SİL" yazılmadığı için işlem iptal edildi.','info'); return; }
+  downloadAutoBackup('sifirlama-oncesi');
+  showBusyState('Veriler sıfırlanıyor','Yerel ve bulut kayıtları güncelleniyor.');
+  DB=makeEmptyDB(); saveDB(); renderAll();
+  showImportResult('Veriler sıfırlandı',['Sistem boş başlangıç durumuna döndü.'],'success');
+}
 
 /* ─────────────────────────────────────────────────
    Ders Programı İçe Aktarma Sihirbazı
@@ -1420,11 +1453,7 @@ function importScheduleFileWizard(e){
   r.readAsArrayBuffer(f);
 }
 
-function _siGuess(label){
-  const norm = s => s.toLocaleLowerCase('tr-TR').replace(/[\s\.\:]+/g,'');
-  const t = norm(label);
-  return _siHeaders.find(col => norm(col) === t || norm(col).includes(t)) || '';
-}
+function _siGuess(label){ return guessImportColumn(_siHeaders,label); }
 
 function _siColOpts(selected='', allowEmpty=false){
   let html = allowEmpty ? '<option value="">— Boş Geç —</option>' : '<option value="">— Sütun Seçin —</option>';
@@ -1524,6 +1553,8 @@ function siWizardNav(dir){
     if(!getEl('siColDay')?.value)     { showToast('Gün sütununu seçin.','warning'); return; }
     if(!getEl('siColSubject')?.value) { showToast('Ders sütununu seçin.','warning'); return; }
     if(!getEl('siColHour')?.value)    { showToast('Ders Saati sütununu seçin.','warning'); return; }
+    const dup=duplicateColumnMessage([['Öğretmen No',getEl('siColNo').value],['Sınıf',getEl('siColClass').value],['Gün',getEl('siColDay').value],['Ders',getEl('siColSubject').value],['Ders Saati',getEl('siColHour').value]]);
+    if(dup){ showToast(dup,'warning',8000); return; }
     _siStep1Saved = {
       no:      getEl('siColNo')?.value      || '',
       cls:     getEl('siColClass')?.value   || '',
@@ -1533,6 +1564,8 @@ function siWizardNav(dir){
     };
   }
   if(_siWizardStep === 1 && dir === 1){
+    const dup2=duplicateColumnMessage([['Öğretmen No',_siStep1Saved.no],['Sınıf',_siStep1Saved.cls],['Gün',_siStep1Saved.day],['Ders',_siStep1Saved.subject],['Ders Saati',_siStep1Saved.hour],['Başlangıç',getEl('siColStart')?.value],['Bitiş',getEl('siColEnd')?.value],['Not',getEl('siColNote')?.value]]);
+    if(dup2){ showToast(dup2,'warning',8000); return; }
     _siStep2Saved = {
       ..._siStep2Saved,
       start: getEl('siColStart')?.value || '',
@@ -1656,6 +1689,7 @@ function processScheduleImport(){
     html += `<div class="alert alert-warning mt-3"><strong>Çakışmalar:</strong><ul class="mb-0 mt-1">${conflicts.map(c=>`<li>${escapeHtml(c)}</li>`).join('')}</ul></div>`;
   }
 
+  html += importMappingHtml([['Öğretmen No',no],['Sınıf',cls],['Gün',day],['Ders',subject],['Ders Saati',hour],['Başlangıç',start],['Bitiş',end],['Not',note]]);
   getEl('scheduleImportPreviewBody').innerHTML = html;
   bootstrap.Modal.getOrCreateInstance(getEl('scheduleImportWizardModal')).hide();
   bootstrap.Modal.getOrCreateInstance(getEl('scheduleImportPreviewModal')).show();
@@ -1668,6 +1702,7 @@ function confirmScheduleImport(){
   if(errors.length && !confirm(`${errors.length} hatalı satır var. Hatasız ${items.length} kayıt yine de aktarılsın mı?`)) return;
   const conflicts = scheduleImportConflicts(mode==='append' ? [...DB.schedules,...items] : items);
   if(conflicts.length && !confirm(`${conflicts.length} çakışma var. Yine de devam edilsin mi?`)) return;
+  if(mode!=='append') downloadAutoBackup('program-degistirme-oncesi');
   showBusyState('Ders programı kaydediliyor','Program kayıtları ve ilgili listeler güncelleniyor.');
   applyImportedSchedule({ items, classes, subjects, lessonTimes }, mode);
   cancelScheduleImport();
@@ -1751,13 +1786,7 @@ function importTaskFileWizard(e) {
   r.readAsArrayBuffer(f);
 }
 
-function _taskIGuess(...labels) {
-  const norm = x => String(x).toLocaleLowerCase('tr-TR').replace(/[\s\.\-_]+/g, '');
-  const wanted = labels.map(norm);
-  for (const w of wanted) { const hit = _taskIHeaders.find(col => norm(col) === w); if (hit) return hit; }
-  for (const w of wanted) { if (w.length > 5) { const hit = _taskIHeaders.find(col => norm(col).includes(w)); if (hit) return hit; } }
-  return '';
-}
+function _taskIGuess(...labels) { return guessImportColumn(_taskIHeaders, ...labels); }
 
 function _taskIColOpts(selected = '', allowEmpty = false) {
   let html = allowEmpty ? '<option value="">— Boş Geç —</option>' : '<option value="">— Sütun Seçin —</option>';
@@ -1906,11 +1935,8 @@ function processTaskImport() {
 
   // Karışıklığı önle: her alan ayrı bir sütundan okunmalı (ör. Görev Türü ile Üyelik aynı sütun olamaz)
   const fieldCols = [['Öğretmen No', colNo], ['Görev Türü', colKind], ['Görev', colTitle], ['Üyelik', colRole], ['Başlangıç', colStart], ['Bitiş', colEnd], ['Açıklama', colDesc]].filter(x => x[1]);
-  const usedCols = new Map();
-  for (const [label, col] of fieldCols) {
-    if (usedCols.has(col)) { showToast(`"${col}" sütunu hem "${usedCols.get(col)}" hem "${label}" için seçilmiş. Her alan için ayrı sütun seçin.`, 'warning', 8000); return; }
-    usedCols.set(col, label);
-  }
+  const dupMsg = duplicateColumnMessage(fieldCols);
+  if (dupMsg) { showToast(dupMsg, 'warning', 8000); return; }
 
   const cell = (row, col) => col ? String(row[col] ?? '').trim() : '';
   // Tarih: YYYY-MM-DD, GG.AA.YYYY, GG/AA/YYYY veya Excel seri numarası → YYYY-MM-DD
@@ -1980,7 +2006,6 @@ function processTaskImport() {
   });
 
   _taskIPendingData = { items, errors, mode };
-  const mappingLine = fieldCols.map(([label, col]) => `<span class="soft-chip"><strong>${escapeHtml(label)}</strong> ← ${escapeHtml(col)}</span>`).join('');
 
   const kindsInFile = taskKindsOf(items);
   let html = `<div class="ti-preview-summary">
@@ -1988,7 +2013,7 @@ function processTaskImport() {
     <div class="ti-preview-box ti-preview-err"><strong>${errors.length}</strong><span>Hatalı Satır</span></div>
     ${mode === 'replace' && kindsInFile.length ? `<div class="ti-preview-box" style="background:#fef3c7;color:#92400e"><strong>!</strong><span>Önce silinecek: ${escapeHtml(kindsInFile.join(', '))}</span></div>` : ''}
   </div>`;
-  html += `<div class="mt-3"><div class="small text-muted mb-1">Sütun eşleştirmesi</div><div class="chip-wrap">${mappingLine}</div></div>`;
+  html += importMappingHtml(fieldCols);
   if (roleKindRows) {
     html += `<div class="alert alert-warning mt-3 mb-0"><i class="fas fa-triangle-exclamation me-1"></i><strong>${roleKindRows} satırda</strong> Görev Türü olarak üyelik adı (Başkan / Asıl Üye / Yedek Üye) yazılmış. Bu satırlar "${escapeHtml(TASK_KIND_COMMITTEE)}" olarak aktarılacak. Sütunları karıştırmış olabilirsiniz; Geri dönüp eşleştirmeyi kontrol edin.</div>`;
   }
@@ -2028,6 +2053,7 @@ function confirmTaskImport() {
   if (mode === 'replace') {
     const existing = allTaskRows().length;
     if (!confirm(`Sistemdeki ${existing} görevin tamamı (sınıf rehberlikleri, kulüp ve projeler dahil) silinip yalnızca dosyadaki ${items.length} görev yüklenecek. Devam edilsin mi?`)) return;
+    downloadAutoBackup('gorev-degistirme-oncesi');
     clearAllTasks();
   }
   showBusyState('Görevler kaydediliyor','Görev listesi güncelleniyor.');

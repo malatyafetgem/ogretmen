@@ -187,10 +187,7 @@ function showProfileButtons(visible){
   if(row) row.classList.toggle('teacher-action-row--single',!visible);
 }
 function renderTeachers(){
-  const rows=filteredTeachers(), table=getEl('teacherTable'), profile=getEl('teacherProfile');
-  // Tablo sadece details açıksa render edilir
-  const details=document.querySelector('.teacher-list-details');
-  if(table && details?.open) table.innerHTML=teacherTableHtml(rows,{actions:true});
+  const rows=filteredTeachers(), profile=getEl('teacherProfile');
   if(selectedTeacherId && rows.some(t=>t.id===selectedTeacherId)){
     showTeacherProfile(selectedTeacherId);
   } else if(!selectedTeacherId){
@@ -203,7 +200,7 @@ function teacherTableHtml(rows,{actions=false}={}){
   if(!rows.length) return `<tbody><tr><td>${emptyState('Kayıt bulunamadı.')}</td></tr></tbody>`;
   return `<thead><tr><th>#</th><th>Ad Soyad</th><th>Branş</th><th>Sınıf</th><th>Nöbet</th><th>Ders</th><th>Görev</th>${actions?'<th class="no-print">İşlem</th>':''}</tr></thead><tbody>${rows.map((t,i)=>{
     const lessons=teacherLessons(t.id), tasks=teacherTasks(t.id), selected=t.id===selectedTeacherId?' selected-row':'';
-    return `<tr class="teacher-row${selected}" data-teacher-id="${escapeHtml(t.id)}" onclick="goTeacherProfile(this.dataset.teacherId)"><td>${i+1}</td><td><strong>${teacherLink(t)}</strong></td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.classAdvisor||'—')}</td><td>${escapeHtml([t.dutyDay,t.dutyPlace].filter(Boolean).join(' / ')||'—')}</td><td>${uniqueScheduleHourCount(lessons,'teacher')}</td><td>${tasks.length}</td>${actions?`<td class="no-print table-actions"><button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation();openTeacherModal(this.closest('tr').dataset.teacherId)"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();deleteTeacher(this.closest('tr').dataset.teacherId)"><i class="fas fa-trash"></i></button></td>`:''}</tr>`;
+    return `<tr class="teacher-row${selected}" data-teacher-id="${escapeHtml(t.id)}" onclick="goTeacherProfile(this.dataset.teacherId)"><td>${i+1}</td><td><strong>${teacherLink(t)}</strong></td><td>${escapeHtml(t.branch)}</td><td>${escapeHtml(t.classAdvisor||'—')}</td><td>${escapeHtml([t.dutyDay,t.dutyPlace].filter(Boolean).join(' / ')||'—')}</td><td>${uniqueScheduleHourCount(lessons,'teacher')}</td><td>${tasks.length}</td>${actions?`<td class="no-print table-actions"><button class="btn btn-sm btn-outline-primary" onclick="event.stopPropagation();openTeacherModal(this.closest('tr').dataset.teacherId)" aria-label="Düzenle" title="Düzenle"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="event.stopPropagation();deleteTeacher(this.closest('tr').dataset.teacherId)" aria-label="Sil" title="Sil"><i class="fas fa-trash"></i></button></td>`:''}</tr>`;
   }).join('')}</tbody>`;
 }
 function renderTeacherReport(){
@@ -229,8 +226,6 @@ function showTeacherProfile(id){
   const t=teacherById(id); if(!t)return;
   selectedTeacherId=id;
   const select=getEl('teacherProfileSelect'); if(select && [...select.options].some(o=>o.value===id)) select.value=id;
-  document.querySelectorAll('#teacherTable tr').forEach(row=>row.classList.remove('selected-row'));
-  document.querySelectorAll('#teacherTable tbody tr').forEach(row=>{ if(row.dataset.teacherId===id) row.classList.add('selected-row'); });
   const lessons=teacherLessons(id), tasks=teacherTasks(id), free=teacherFreeInfo(id);
   const lessonHourCount=uniqueScheduleHourCount(lessons,'teacher');
   // Badge ve butonları güncelle
@@ -311,7 +306,6 @@ function clearTeacherSearch(){
   updateTeacherBadge(null);
   showProfileButtons(false);
   const profile=getEl('teacherProfile'); if(profile) profile.innerHTML='';
-  const table=getEl('teacherTable'); if(table) table.innerHTML=teacherTableHtml(filteredTeachers(),{actions:true});
 }
 function openTeacherModal(id=''){
   if(typeof isAdminUser==='function' && !isAdminUser()){
@@ -449,14 +443,13 @@ function isBlankProfileValue(value){
   return !text || text==='—' || text==='-';
 }
 function profileInfo(label,value,icon){ return `<div class="col-6 col-xl-3${isBlankProfileValue(value)?' profile-info-empty':''}"><div class="info-line profile-info"><span><i class="${icon} me-1"></i>${label}</span><strong>${escapeHtml(value)}</strong></div></div>`; }
-function profileInfoRaw(label,valueHtml,icon){ return `<div class="col-6 col-xl-3${isBlankProfileValue(valueHtml)?' profile-info-empty':''}"><div class="info-line profile-info"><span><i class="${icon} me-1"></i>${label}</span><strong>${valueHtml}</strong></div></div>`; }
 function buildTeacherPersonalInfo(t, lessons, tasks, free){
   const extraHtml = Object.entries(t.extraFields||{}).map(([label,value])=>
     value ? profileInfo(label, value, 'fas fa-tag') : ''
   ).join('');
   return `<div class="row g-3 profile-info-grid-print">
       ${profileInfo('Branş',t.branch||'—','fas fa-book-open')}
-      ${profileInfo('Sınıf Öğretmenliği',t.classAdvisor||'—','fas fa-users')}
+      ${profileInfo('Sınıf Rehber Öğretmenliği',t.classAdvisor||'—','fas fa-users')}
       ${profileInfo('Kulüp',t.club||'—','fas fa-people-group')}
       ${profileInfo('Proje',t.project||'—','fas fa-diagram-project')}
       ${profileInfo('Ders Saati',uniqueScheduleHourCount(lessons,'teacher'),'fas fa-clock')}
@@ -552,10 +545,6 @@ function buildTeacherDailySchedule(t, lessons, day){
   }).join('');
   return `<div class="daily-program-grid">${cards}</div>`;
 }
-function buildTeacherDutyInfo(t){
-  const hasDuty=!!(t.dutyDay||t.dutyPlace);
-  return `${hasDuty?`<div class="duty-profile-box"><div><span>Gün</span><strong>${escapeHtml(t.dutyDay||'—')}</strong></div><div><span>Yer</span><strong>${escapeHtml(t.dutyPlace||'—')}</strong></div></div>`:emptyState('Bu öğretmen için nöbet kaydı yok.')}`;
-}
 function buildTeacherProfileTasks(t, tasks){
   const admin=typeof isAdminUser==='function'&&isAdminUser();
   const addBtn=admin?`<div class="mb-2"><button type="button" class="btn btn-sm btn-outline-primary" onclick="openTaskModalForTeacher('${escapeInlineJsString(t.id)}')"><i class="fas fa-plus me-1"></i>Görev Ekle</button></div>`:'';
@@ -572,16 +561,4 @@ function buildTeacherFreeSlots(free){
   const freeDaySet=new Set(free.freeDays?free.freeDays.split(',').map(d=>d.trim()).filter(Boolean):[]);
   const grouped=schoolDays().map(day=>({day, slots:free.freeSlots.filter(s=>s.day===day), isAllFree:freeDaySet.has(day)}));
   return `<div class="free-slot-grid">${grouped.map(g=>`<div class="free-day"><strong>${g.day}</strong><div>${g.isAllFree?'<span class="soft-chip chip-free-day">Boş Gün</span>':(g.slots.length?`<span class="free-hours-line">${escapeHtml(compactHourList(g.slots.map(s=>s.hour)))}</span>`:'<span class="text-muted">Dolu gün</span>')}</div></div>`).join('')}</div>`;
-}
-function openTeacherSchedule(id){
-  sTab('reports');
-  setReportMode('schedule');
-  const view=getEl('scheduleViewMode'), teacher=getEl('scheduleTeacherFilter'), cls=getEl('scheduleClassFilter'), grade=getEl('scheduleGradeFilter'), day=getEl('scheduleDayFilter'), hour=getEl('scheduleHourFilter');
-  if(view)view.value='teacherPrograms';
-  if(teacher)teacher.value=id;
-  if(cls)cls.value='';
-  if(grade)grade.value='';
-  if(day)day.value='';
-  if(hour)hour.value='';
-  renderSchedule();
 }

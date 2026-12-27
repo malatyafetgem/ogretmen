@@ -12,7 +12,7 @@ function renderDuty(){
     return `<td class="${teacher?'duty-filled-cell':'duty-empty-cell'}">${teacher?`<div class="duty-cell"><strong>${teacherLink(teacher)}</strong><span>${escapeHtml(teacher.branch||'')}</span></div>`:'<span>—</span>'}</td>`;
   }).join('')}</tr>`).join('');
   const count=DB.teachers.filter(t=>t.dutyDay&&t.dutyPlace).length;
-  getEl('dutyContent').innerHTML=`<div class="card obs-panel"><div class="card-header d-flex align-items-center justify-content-between"><h3 class="card-title"><i class="fas fa-clipboard-check me-2"></i>Haftalık Nöbet Çizelgesi</h3><span class="small text-muted">${count} nöbet</span></div><div class="card-body p-0"><div class="table-responsive"><table class="table duty-matrix mb-0"><thead><tr><th>Nöbet Yeri</th>${days.map(day=>`<th>${day}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div></div>`;
+  getEl('dutyContent').innerHTML=`<div class="card obs-panel"><div class="card-header d-flex align-items-center justify-content-between"><h3 class="card-title"><i class="fas fa-clipboard-check me-2"></i>Nöbet Çizelgesi</h3><span class="small text-muted">${count} nöbet</span></div><div class="card-body p-0"><div class="table-responsive"><table class="table duty-matrix mb-0"><thead><tr><th>Nöbet Yeri</th>${days.map(day=>`<th>${day}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div></div>`;
 }
 
 function taskKindIcon(kind){ return TASK_KIND_ICONS[kind]||'fas fa-folder-open'; }
@@ -61,7 +61,7 @@ function renderTasks(){
     const date=taskDateText(row.startDate,row.endDate);
     const key=escapeInlineJsString(row.key);
     const hint=row.source==='teacher'?' title="Öğretmen kartındaki alanı günceller"':'';
-    body+=`<tr><td>${teacherLink(t)}<br><small>${escapeHtml(t?.branch||'')}</small></td><td><strong>${escapeHtml(row.title||'—')}</strong></td><td>${row.role?`<span class="task-role task-role-${escapeHtml(plainKey(row.role).replace(/\s+/g,'-'))}">${escapeHtml(row.role)}</span>`:'<span class="text-muted">—</span>'}</td><td>${date?escapeHtml(date):'<span class="text-muted">—</span>'}</td><td>${row.description?escapeHtml(row.description):'<span class="text-muted">—</span>'}</td><td class="no-print table-actions"${hint}><button class="btn btn-sm btn-outline-primary" onclick="openTaskModal('${key}')"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="deleteTask('${key}')"><i class="fas fa-trash"></i></button></td></tr>`;
+    body+=`<tr><td>${teacherLink(t)}<br><small>${escapeHtml(t?.branch||'')}</small></td><td><strong>${escapeHtml(row.title||'—')}</strong></td><td>${row.role?`<span class="task-role task-role-${escapeHtml(plainKey(row.role).replace(/\s+/g,'-'))}">${escapeHtml(row.role)}</span>`:'<span class="text-muted">—</span>'}</td><td>${date?escapeHtml(date):'<span class="text-muted">—</span>'}</td><td>${row.description?escapeHtml(row.description):'<span class="text-muted">—</span>'}</td><td class="no-print table-actions"${hint}><button class="btn btn-sm btn-outline-primary" onclick="openTaskModal('${key}')" aria-label="Düzenle" title="Düzenle"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="deleteTask('${key}')" aria-label="Sil" title="Sil"><i class="fas fa-trash"></i></button></td></tr>`;
   });
   getEl('tasksContent').innerHTML=`<div class="card obs-panel mb-3 no-print"><div class="card-header"><h3 class="card-title"><i class="fas fa-list-check me-2"></i>Görev Özeti</h3></div><div class="card-body">${all.length?buildTaskSummary(all,kindFilter):'<span class="text-muted">Kayıt yok.</span>'}</div></div><div class="card obs-panel"><div class="card-header d-flex align-items-center justify-content-between"><h3 class="card-title"><i class="fas fa-sitemap me-2"></i>Görev Listesi</h3><span class="small text-muted">${rows.length} / ${all.length} görev</span></div><div class="card-body p-0">${rows.length?`<div class="table-responsive"><table class="table table-hover mb-0 task-table"><thead><tr><th>Öğretmen</th><th>Görev</th><th>Üyelik</th><th>Tarih</th><th>Açıklama</th><th class="no-print">İşlem</th></tr></thead><tbody>${body}</tbody></table></div>`:emptyState('Seçili filtrelere uygun görev kaydı yok.')}</div></div>`;
 }
@@ -120,7 +120,7 @@ function onTaskKindChange(){
   const label=getEl('taskTitleLabel');
   if(label) label.textContent=kind===TASK_KIND_CLUB?'Kulüp Adı':kind===TASK_KIND_PROJECT?'Proje Adı':kind===TASK_KIND_COMMITTEE?'Kurul / Komisyon Adı':kind===TASK_KIND_DAYS?'Gün / Hafta Adı':'Görev Adı';
   const hint=getEl('taskKindHint');
-  if(hint) hint.textContent=isTeacherFieldKind(kind)?'Bu bilgi öğretmen kartındaki '+(kind===TASK_KIND_ADVISOR?'"Sınıfı"':kind===TASK_KIND_CLUB?'"Kulüp"':'"Proje"')+' alanına yazılır.':'';
+  if(hint) hint.textContent=isTeacherFieldKind(kind)?'Bu bilgi öğretmen kartındaki '+(kind===TASK_KIND_ADVISOR?'"Sınıf Rehber Öğretmenliği"':kind===TASK_KIND_CLUB?'"Kulüp"':'"Proje"')+' alanına yazılır.':'';
 }
 
 function openTaskModal(key='',teacherId=''){

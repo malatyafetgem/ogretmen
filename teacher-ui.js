@@ -54,16 +54,21 @@ function sTab(id){
   if(id==='settings') renderSettings();
   return false;
 }
-function renderAll(){
+// Tüm ekranları yeniden çizer.
+// opts.keepSettings: arka plandaki güncellemelerde açık Ayarlar düzenlemesine dokunma.
+function renderAll(opts={}){
   fillDynamicSelects();
   renderDashboard();
   renderTeachers();
   renderClasses();
-  renderReports();
+  // Raporlar ve Ayarlar ağırdır: yalnızca açıkken çizilir (sekmeye girince sTab() zaten çizer)
+  const reportsEl=getEl('reports');
+  if(reportsEl&&reportsEl.classList.contains('active-pane')) renderReports();
+  const settingsEl=getEl('settings');
   if(typeof isAdminUser==='function' && !isAdminUser()){
     const settings=getEl('settingsContent');
     if(settings) settings.innerHTML='';
-  } else {
+  } else if(settingsEl&&settingsEl.classList.contains('active-pane')&&!opts.keepSettings){
     renderSettings();
   }
 }

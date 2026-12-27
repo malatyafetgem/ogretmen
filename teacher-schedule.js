@@ -209,7 +209,7 @@ function scheduleTitle(){
   if(f.mode==='teacherSheet') return 'Öğretmen Çarşaf Programı';
   if(f.mode==='classSheet') return 'Sınıf Çarşaf Programı';
   if(f.mode==='classList') return `${c} Programları`;
-  if(f.mode==='free') return 'Boş Gün / Boş Saat Sorgusu';
+  if(f.mode==='free') return 'Boş Saat / Gün Sorgusu';
   return 'Öğretmen Programları';
 }
 
@@ -384,14 +384,6 @@ function matchingSlotSpan(items,day,hourIndex,hours,slot){
   return span;
 }
 
-function teacherSheetSignature(s){
-  return [s.teacherId,s.className,plainKey(s.subject),plainKey(s.note||'')].join('|');
-}
-
-function mergeSpanLabel(span){
-  return span>1 ? `<small class="slot-span-note">${span} saat</small>` : '';
-}
-
 function isSchedulableTeacher(t){
   if(!t) return false;
   // Sadece "Öğretmen" rolündekiler boş saat/gün hesaplarına girer
@@ -561,32 +553,12 @@ function buildScheduleHealthPanel(){
 function buildScheduleEntryList(){
   const rows=visibleFilteredScheduleItems().sort((a,b)=>dayOrder(a.day)-dayOrder(b.day)||hourOrder(a.hour)-hourOrder(b.hour)).map(s=>{
     const t=teacherById(s.teacherId);
-    return `<tr><td>${escapeHtml(s.day)}</td><td>${escapeHtml(lessonHourLabel(s.hour))}</td><td>${teacherLink(t)}</td><td>${escapeHtml(s.className)}</td><td>${escapeHtml(displaySubjectName(s.subject))}</td><td>${escapeHtml(scheduleNoteText(s)||'—')}</td><td class="no-print table-actions"><button class="btn btn-sm btn-outline-primary" onclick="openScheduleModal('${escapeInlineJsString(s.id)}')"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="deleteSchedule('${escapeInlineJsString(s.id)}')"><i class="fas fa-trash"></i></button></td></tr>`;
+    return `<tr><td>${escapeHtml(s.day)}</td><td>${escapeHtml(lessonHourLabel(s.hour))}</td><td>${teacherLink(t)}</td><td>${escapeHtml(s.className)}</td><td>${escapeHtml(displaySubjectName(s.subject))}</td><td>${escapeHtml(scheduleNoteText(s)||'—')}</td><td class="no-print table-actions"><button class="btn btn-sm btn-outline-primary" onclick="openScheduleModal('${escapeInlineJsString(s.id)}')" aria-label="Düzenle" title="Düzenle"><i class="fas fa-pen"></i></button><button class="btn btn-sm btn-outline-danger" onclick="deleteSchedule('${escapeInlineJsString(s.id)}')" aria-label="Sil" title="Sil"><i class="fas fa-trash"></i></button></td></tr>`;
   }).join('');
   return `<div id="scheduleEntryList" class="schedule-entry-list mt-3"><div class="section-title-row"><h4><i class="fas fa-list me-2"></i>Ders Kayıtları</h4><span class="small text-muted">${visibleFilteredScheduleItems().length} kayıt</span></div>${rows?`<div class="table-responsive"><table class="table table-sm table-striped mb-0 schedule-entry-table"><thead><tr><th>Gün</th><th>Saat</th><th>Öğretmen</th><th>Sınıf</th><th>Ders</th><th>Not</th><th class="no-print">İşlem</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState('Seçili filtrelere uygun ders kaydı yok.')}</div>`;
-}
-
-function shortSubject(subject){
-  return displaySubjectName(subject);
 }
 
 function sheetSubjectCode(subject){
   return subjectCode(subject);
 }
 
-function sheetTeacherCode(t){
-  if(!t) return '—';
-  const parts=teacherNameParts(t);
-  const firstCode=parts.first.split(/\s+/).filter(Boolean).map(w=>upperNamePart(w).slice(0,1)).join('');
-  const lastWords=parts.last.split(/\s+/).filter(Boolean);
-  const lastCode=lastWords.length>1
-    ? lastWords.map(w=>upperNamePart(w).slice(0,1)).join('')
-    : (lastWords[0] ? upperNamePart(lastWords[0]).slice(0,3) : '');
-  return `${firstCode}${lastCode}`.replace(/\s+/g,'').trim() || compactTeacherCode(t);
-}
-
-function shortTeacherName(t){
-  if(!t) return '—';
-  const parts=teacherNameParts(t);
-  return `${parts.first.slice(0,1)}. ${parts.last}`.trim();
-}

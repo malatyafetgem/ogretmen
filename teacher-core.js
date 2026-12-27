@@ -29,7 +29,6 @@ const TASK_KIND_ICONS={[TASK_KIND_ADVISOR]:'fas fa-chalkboard-user',[TASK_KIND_C
 
 const CLASS_MIGRATION_VERSION = 'classes-no-12cd-v1';
 const DATA_NORMALIZATION_VERSION = 'task-kinds-v2';
-const TEACHER_FIELDS = ['ADI','SOYADI','ÖĞRETMEN NO','BRANŞI','SINIFI','KULÜP','PROJE','BOŞ GÜN','NÖBET GÜNÜ','NÖBET YERİ','DERS PROGRAMI'];
 const SCHEDULE_IMPORT_FIELDS = ['SINIF','GÜN','DERS SAATİ','ÖĞRETMEN NO','ÖĞRETMEN','DERS','BAŞLANGIÇ','BİTİŞ','NOT'];
 const SUBJECT_CATALOG = [
   ['Beden Eğitimi ve Spor','BED'],
@@ -378,14 +377,20 @@ async function hydrateRemoteDB(){
         if(needsMigration&&isAdminUser()) await remoteRef().set(dbForStorage(DB)).catch(()=>{});
       }
     }else{
+      const localHasData=DB.teachers.length>0||DB.schedules.length>0;
+      let uploadLocal=true;
       if(keepLocalPending){
         normalizeDB(DB);
+      }else if(isAdminUser()&&localHasData){
+        // Bulutta veri görünmüyor ama bu cihazda kayıt var: yerel veriyi sessizce silmek yerine yöneticiye sor
+        uploadLocal=confirm(`Bulutta kayıtlı veri bulunamadı, ancak bu cihazda ${DB.teachers.length} öğretmen ve ${DB.schedules.length} ders kaydı var.\n\nBu cihazdaki veri buluta yüklensin mi?\n\nİptal: bulut boş kalır, bu cihazdaki veri silinmez.`);
+        if(uploadLocal) normalizeDB(DB);
       }else{
-        // Firebase'de veri yok — boş veritabanıyla başla, seed yükleme yok
+        // Firebase'de veri yok ve yerelde de kayıt yok — boş veritabanıyla başla
         DB=makeEmptyDB();
       }
       writeStorage(STORAGE_KEY, JSON.stringify(dbForStorage(DB)));
-      if(isAdminUser()&&!REMOTE_SAVE_PENDING) await remoteRef().set(dbForStorage(DB));
+      if(uploadLocal&&isAdminUser()&&!REMOTE_SAVE_PENDING) await remoteRef().set(dbForStorage(DB));
     }
     REMOTE_READY=true;
     clearTimeout(REMOTE_RETRY_TIMER);
@@ -400,8 +405,8 @@ async function hydrateRemoteDB(){
 }
 /* ── Görev türleri ───────────────────────────────────────────
    Dört başlık vardır:
-   1) Sınıf Rehber Öğretmenliği  → öğretmen kartındaki "Sınıfı" alanından gelir (t.classAdvisor)
-   2) Kulüp                      → öğretmen kartındaki "Kulübü" alanından gelir (t.club)
+   1) Sınıf Rehber Öğretmenliği  → öğretmen kartındaki "Sınıf Rehber Öğretmenliği" alanından gelir (t.classAdvisor)
+   2) Kulüp                      → öğretmen kartındaki "Kulüp" alanından gelir (t.club)
    3) Kurul Komisyon Üyelikleri  → DB.tasks: başlık = kurul/komisyon adı, role = Başkan | Asıl Üye | Yedek Üye
    4) Belirli Gün ve Haftalar    → DB.tasks: başlık = gün/hafta adı, startDate/endDate
    1 ve 2 ayrıca saklanmaz; tek kaynak öğretmen kartıdır. Görev listesi ve aktarımlar hepsini birlikte gösterir. */
@@ -420,9 +425,6 @@ function taskKindFromText(text){
 function resolveTaskKind(text){
   const raw=String(text||'').trim().replace(/\s+/g,' ');
   return taskKindFromText(raw)||raw;
-}
-function taskKindsInUse(){
-  return [...new Set((DB.tasks||[]).map(t=>t.kind).filter(k=>k&&!TASK_KINDS.includes(k)))].sort((a,b)=>a.localeCompare(b,'tr'));
 }
 function taskRoleFromText(text){
   const k=plainKey(text);
@@ -447,8 +449,6 @@ function setTeacherFieldList(t,field,list){
   (list||[]).forEach(x=>{ const v=String(x||'').trim(), key=plainKey(v); if(v&&!seen.has(key)){ seen.add(key); out.push(v); } });
   t[field]=out.join(', ');
 }
-function teacherClubList(t){ return teacherFieldList(t,'club'); }
-function setTeacherClubList(t,list){ setTeacherFieldList(t,'club',list); }
 function isTeacherFieldKind(kind){ return kind===TASK_KIND_ADVISOR||!!TASK_LIST_FIELDS[kind]; }
 
 // Eski kayıtları yeni düzene çevirir: Kulüp / Sınıf rehberliği görevleri öğretmen kartına taşınır,
@@ -820,14 +820,16 @@ function classCompare(a,b){
 function branchList(){ return [...new Set(DB.teachers.map(t=>t.branch).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr')); }
 function dutyPlaceList(){
   const defaults=['Bahçe Batı','Bahçe Doğu','Zemin','1. Kat','2. Kat'];
-  const configured=Array.isArray(DB.settings?.dutyPlaces)?DB.settings.dutyPlaces:[];
-  const values=[...(configured.length?configured:defaults),...DB.teachers.map(t=>t.dutyPlace).filter(Boolean)];
+  // Hazır yerler yalnızca liste hiç kaydedilmemişken (ilk kurulum) kullanılır; kullanıcı hepsini silip kaydettiyse boş kalır
+  const everSaved=Array.isArray(DB.settings?.dutyPlaces);
+  const configured=everSaved?DB.settings.dutyPlaces:[];
+  const values=[...(everSaved?configured:defaults),...DB.teachers.map(t=>t.dutyPlace).filter(Boolean)];
   const list=[], seen=new Set();
   values.forEach(place=>{
     const clean=String(place||'').trim(), key=normalizeText(clean);
     if(clean&&!seen.has(key)){ seen.add(key); list.push(clean); }
   });
-  return list.length?list:defaults;
+  return list.length||everSaved?list:defaults;
 }
 function dutyPlaceKey(place){
   return normalizeText(place).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ç/g,'c').replace(/ı/g,'i');
@@ -841,7 +843,6 @@ function sortByDutyPlace(a,b){
 }
 function todayName(){ const d=new Date().getDay(), days=schoolDays(); return d>=1&&d<=5 ? (days[d-1]||DAY_NAMES[d-1]||'') : ''; }
 function lessonTimeByHour(hour){ return (DB.settings?.lessonTimes||LESSON_TIMES).find(t=>Number(t.hour)===Number(hour)) || LESSON_TIMES.find(t=>Number(t.hour)===Number(hour)); }
-function scheduleTimeLabel(item){ const t=lessonTimeByHour(item.hour); return t?`${item.hour}. Ders (${t.start}-${t.end})`:`${item.hour}. Ders`; }
 function lessonHourLabel(hour){ return `${Number(hour)}. Ders`; }
 function lessonTimeRange(hour){ const t=lessonTimeByHour(hour); return t&&t.start&&t.end ? `${t.start}-${t.end}` : ''; }
 function lessonHourCell(hour,showTime=false){ const range=lessonTimeRange(hour); return `<span class="lesson-hour-label">${escapeHtml(lessonHourLabel(hour))}</span>${showTime&&range?`<small class="lesson-time-sub">${escapeHtml(range)}</small>`:''}`; }
@@ -859,29 +860,6 @@ function currentLessonSlot(date=new Date()){
   const now=date.getHours()*60+date.getMinutes();
   const slot=(DB.settings?.lessonTimes||LESSON_TIMES).find(t=>now>=timeToMinutes(t.start)&&now<=timeToMinutes(t.end));
   return slot ? {...slot, day: today} : null;
-}
-function activeLessonsNow(date=new Date()){
-  const slot=currentLessonSlot(date);
-  if(!slot) return [];
-  return DB.schedules.filter(s=>s.day===slot.day&&Number(s.hour)===Number(slot.hour));
-}
-function mapHeaderKey(h){ return normalizeText(h).replace(/\./g,'').replace(/ı/g,'i').replace(/ğ/g,'g').replace(/ü/g,'u').replace(/ş/g,'s').replace(/ö/g,'o').replace(/ç/g,'c'); }
-function teacherFromRow(row){
-  const lookup={}; Object.keys(row||{}).forEach(k=>lookup[mapHeaderKey(k)]=row[k]);
-  const get=(...ks)=>{ for(const k of ks){ const v=lookup[mapHeaderKey(k)]; if(v!==undefined&&v!==null&&String(v).trim()!=='') return String(v).trim(); } return ''; };
-  const rec={ id:uid('t'), firstName:get('ADI','Adı','Ad'), lastName:get('SOYADI','Soyadı','Soyad'), branch:get('BRANŞI','Branşı','Branş'), classAdvisor:cleanClassName(get('SINIFI','Sınıfı','Sınıf')), club:get('KULÜP','Kulüp'), project:get('PROJE','Proje'), freeDay:get('BOŞ GÜN','Boş Gün'), dutyDay:get('NÖBET GÜNÜ','Nöbet Günü'), dutyPlace:get('NÖBET YERLERİ','Nöbet Yerleri','NÖBET YERİ','Nöbet Yeri'), scheduleNote:get('DERS PROGRAMI','Ders Programı') };
-  return rec;
-}
-function rowLookup(row){
-  const lookup={};
-  Object.keys(row||{}).forEach(k=>lookup[mapHeaderKey(k)]=row[k]);
-  return (...keys)=>{
-    for(const key of keys){
-      const value=lookup[mapHeaderKey(key)];
-      if(value!==undefined&&value!==null&&String(value).trim()!=='') return String(value).trim();
-    }
-    return '';
-  };
 }
 async function login(){
   const email=getEl('loginEmail').value.trim(), pass=getEl('loginPass').value, err=getEl('loginError');
@@ -946,13 +924,16 @@ function refreshRoleInBackground(user){
     if(role!==CURRENT_ROLE){
       CURRENT_ROLE=role;
       applyAuthUiState();
-      if(APP_STARTED) renderAll();
+      if(APP_STARTED) renderAll({keepSettings:true});
     }
   }).catch(()=>{});
 }
 async function handleAuthUser(user){
   if(!user){
     clearSession();
+    // Oturum yoksa (süresi dolmuş/çıkış yapılmış) cihazda öğretmen verisi bırakma
+    DB=makeEmptyDB();
+    try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
     APP_STARTED=false;
     REMOTE_READY=false;
     CURRENT_USER=null;
@@ -981,7 +962,7 @@ async function handleAuthUser(user){
   try{
     await hydrateRemoteDB();
     if(!APP_STARTED) startApp();
-    else renderAll();
+    else renderAll({keepSettings:true});   // arka planda gelen bulut verisi, açık ayar düzenlemesini bozmasın
   }catch(e){
     if(!APP_STARTED) startApp();
     showSyncState('Yerel kopya','warning');

@@ -52,10 +52,6 @@ function resolveBodyClass(type) {
   return map[type] || '';
 }
 
-function isMobilePrintViewport() {
-  return isMobilePrintDevice();
-}
-
 /**
  * Mobil/dokunmatik cihaz tespiti — ana sistemdeki _xprIsMobilePrintDevice() yaklaşımı.
  * Yalnızca ekran genişliğine değil; user-agent, pointer türü ve dokunma noktalarına bakar.
