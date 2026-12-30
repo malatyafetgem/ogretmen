@@ -2463,3 +2463,18 @@ html { scroll-padding-top: 88px; }
 .teacher-subject-check.is-scheduled { cursor:default; background:#eef4ff; border-color:var(--c-blue); }
 .teacher-subject-check.is-scheduled input { cursor:not-allowed; }
 .teacher-subject-hours { color:var(--c-blue); font-weight:800; }
+
+/* ── Ayarlar: katlanır içeriklerde ortak gövde ── */
+.settings-body-narrow { max-width:720px; margin:0 auto; }
+.danger-zone-body { border-left:4px solid #c81e1e; padding-left:12px; }
+.export-body { max-width:820px; margin:0 auto; }
+.import-card-list { max-width:820px; margin:0 auto; }
+
+/* ── Erişilebilirlik: klavye odağı görünür, hareket azaltma tercihi ── */
+:where(a, button, summary, [role="button"], [tabindex]):focus-visible,
+.class-seg-btn:focus-visible, .report-tab:focus-visible, .dash-nav-btn:focus-visible, .task-sum-card:focus-visible {
+  outline:3px solid var(--c-blue) !important; outline-offset:2px !important; border-radius:var(--r);
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important; }
+}

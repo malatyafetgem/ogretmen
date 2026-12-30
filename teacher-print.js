@@ -166,13 +166,14 @@ function resolvePrintOrientation(type, requested, root, sourceId) {
   // Rapor > Öğretmen/Sınıf Programları: dikey A4; programlar alt alta dizilir,
   // her program bölünmeden sayfaya sığar.
   if (type === 'program-list') return 'A4 portrait';
+  // Öğretmen listesi: 7 kısa sütun, çok satır → dikey sayfada ~40 öğretmen tek sayfaya sığar
+  if (type === 'teachers') return 'A4 portrait';
 
   // type ile kesin karar
   if ([
     'teacher-sheet',
     'class-sheet',
     'entry-list',
-    'teachers',
     'duty',
     'tasks'
   ].includes(type)) return 'A4 landscape';
@@ -796,6 +797,39 @@ button:not(.print-keep) { display:none!important; }
   padding-top:1mm;
 }
 
+/* ── Modern görünüm (çarşaf çıktıları kendi tasarımını korur) ──────────
+   Açık mavi vurgu + sade gri tonlar. Siyah-beyaz yazıcıda da okunur: renkler yalnızca açık tonlardır, metin hep koyudur. */
+body:not(.sheet-print) {
+  --pt-border:     0.5pt solid #d3dbe7;
+  --pt-border-h:   1.2pt solid #1a56db;
+  --pt-border-top: 1.2pt solid #1a56db;
+  --pt-head-bg:    #e9f0fb;
+  --pt-row-alt:    #f7f9fd;
+}
+body:not(.sheet-print), body:not(.sheet-print) * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+body:not(.sheet-print) .ph-wrap {
+  position:relative; border-bottom:0; padding:0 0 3.4mm 4.2mm; margin-bottom:5mm;
+}
+body:not(.sheet-print) .ph-wrap::before {
+  content:""; position:absolute; left:0; top:.3mm; bottom:3.9mm; width:1.5mm; border-radius:1mm; background:#1a56db;
+}
+body:not(.sheet-print) .ph-wrap::after {
+  content:""; position:absolute; left:0; right:0; bottom:0; border-bottom:.75pt solid #cbd5e1;
+}
+body:not(.sheet-print) .ph-school { color:#1a56db; font-size:7pt; letter-spacing:.14em; }
+body:not(.sheet-print) .ph-title  { font-size:17pt; letter-spacing:-.02em; }
+body:not(.sheet-print) .ph-sub    { color:#475569; }
+body:not(.sheet-print) .ph-date {
+  align-self:flex-start; margin-top:.6mm; padding:.7mm 3mm; line-height:1.4;
+  border:.6pt solid #cbd5e1; border-radius:3mm; background:#f8fafc; color:#475569; font-weight:600;
+}
+body:not(.sheet-print) .table thead th, body:not(.sheet-print) .table th {
+  color:#1e3a8a; font-size:6.8pt; font-weight:800; text-transform:uppercase; letter-spacing:.04em;
+}
+body:not(.sheet-print) .table tbody td strong { color:#0f172a; }
+body:not(.sheet-print) .content-disclosure > summary .disclosure-title { color:#1e3a8a; }
+body:not(.sheet-print) .content-disclosure > summary .disclosure-meta { background:#f1f5f9; border-color:#d3dbe7; }
+
 /* ── Disclosure (tüm modlar) ── */
 .content-disclosure { display:block!important; border-top:1px solid #dbe3ef; }
 .content-disclosure:first-child { border-top:0; }
@@ -1358,10 +1392,12 @@ function buildListPrintCss(type, root, opts) {
 function buildTeacherListPrintCss(type, root, opts) {
   return `
 /* ════════════════════════════════════════
-   ÖĞRETMEN LİSTESİ (teacher-list-print) — yatay A4
+   ÖĞRETMEN LİSTESİ (teacher-list-print) — dikey A4
    Sütunlar: #(1) Ad(2) Branş(3) Sınıf(4) Nöbet(5) Ders(6) Görev(7)
    ════════════════════════════════════════ */
-.teacher-list-print { font-size:var(--pt-fs-base); }
+.teacher-list-print { font-size:8.6pt; --pt-cell-h:6.4mm; }
+.teacher-list-print .table th, .teacher-list-print .table td { padding:3.4px 6px; }
+.teacher-list-print .table td:nth-child(2) { font-weight:700; }
 .teacher-list-print .card { border:0; break-inside:auto; page-break-inside:auto; }
 .teacher-list-print .card-header {
   padding:0 0 2.5mm; margin-bottom:4mm;
@@ -1369,40 +1405,27 @@ function buildTeacherListPrintCss(type, root, opts) {
 }
 .teacher-list-print .card-title { font-size:11pt; font-weight:900; letter-spacing:-.01em; color:#0f172a; }
 .teacher-list-print .table-responsive { overflow:visible!important; }
-/* Sabit genişlikler: landscape A4 ≈ 277mm kullanılabilir
-   Sütunlar: #(1) Ad(2) Branş(3) Sınıf(4) Nöbet(5) Ders(6) Görev(7) */
-.teacher-list-print .table th:nth-child(1), .teacher-list-print .table td:nth-child(1) { width:7mm; text-align:center; }
-.teacher-list-print .table th:nth-child(2), .teacher-list-print .table td:nth-child(2) { width:70mm; }
-.teacher-list-print .table th:nth-child(3), .teacher-list-print .table td:nth-child(3) { width:55mm; }
-.teacher-list-print .table th:nth-child(4), .teacher-list-print .table td:nth-child(4) { width:28mm; text-align:center; }
-.teacher-list-print .table th:nth-child(5), .teacher-list-print .table td:nth-child(5) { width:60mm; }
-.teacher-list-print .table th:nth-child(6), .teacher-list-print .table td:nth-child(6) { width:18mm; text-align:center; }
-.teacher-list-print .table th:nth-child(7), .teacher-list-print .table td:nth-child(7) { width:18mm; text-align:center; }
+/* Sütun genişlikleri yüzde (dikey A4: ≈190mm). Sütunlar: #(1) Ad(2) Branş(3) Sınıf(4) Nöbet(5) Ders(6) Görev(7) */
+.teacher-list-print .table { table-layout:fixed; width:100%; }
+.teacher-list-print .table th:nth-child(1), .teacher-list-print .table td:nth-child(1) { width:5%; text-align:center;}
+.teacher-list-print .table th:nth-child(2), .teacher-list-print .table td:nth-child(2) { width:27%; }
+.teacher-list-print .table th:nth-child(3), .teacher-list-print .table td:nth-child(3) { width:22%; }
+.teacher-list-print .table th:nth-child(4), .teacher-list-print .table td:nth-child(4) { width:9%; text-align:center;}
+.teacher-list-print .table th:nth-child(5), .teacher-list-print .table td:nth-child(5) { width:24%; }
+.teacher-list-print .table th:nth-child(6), .teacher-list-print .table td:nth-child(6) { width:6.5%; text-align:center;}
+.teacher-list-print .table th:nth-child(7), .teacher-list-print .table td:nth-child(7) { width:6.5%; text-align:center;}
 /* Zebra */
 .teacher-list-print .table tbody tr:nth-child(odd) td { background:#ffffff!important; }
 
 /* Mobil baskı: #(1) Ad(2) Branş(3) Sınıf(4) Nöbet(5) Ders(6) Görev(7) */
 .teacher-list-print.mobile-print .table {
-  table-layout:fixed; font-size:var(--pt-fs-xs); width:100%;
+  table-layout:fixed; font-size:var(--pt-fs-sm); width:100%;
 }
 .teacher-list-print.mobile-print .table th,
 .teacher-list-print.mobile-print .table td {
-  padding:.8px 1.5px!important; line-height:1.05; overflow-wrap:anywhere; word-break:break-word;
+  padding:1.2px 2px!important; line-height:1.1; overflow-wrap:anywhere; word-break:break-word;
 }
-.teacher-list-print.mobile-print .table th:nth-child(1),
-.teacher-list-print.mobile-print .table td:nth-child(1) { width:5mm; }
-.teacher-list-print.mobile-print .table th:nth-child(2),
-.teacher-list-print.mobile-print .table td:nth-child(2) { width:33mm; }
-.teacher-list-print.mobile-print .table th:nth-child(3),
-.teacher-list-print.mobile-print .table td:nth-child(3) { width:30mm; }
-.teacher-list-print.mobile-print .table th:nth-child(4),
-.teacher-list-print.mobile-print .table td:nth-child(4) { width:18mm; }
-.teacher-list-print.mobile-print .table th:nth-child(5),
-.teacher-list-print.mobile-print .table td:nth-child(5) { width:34mm; }
-.teacher-list-print.mobile-print .table th:nth-child(6),
-.teacher-list-print.mobile-print .table td:nth-child(6) { width:10mm; }
-.teacher-list-print.mobile-print .table th:nth-child(7),
-.teacher-list-print.mobile-print .table td:nth-child(7) { width:10mm; }
+/* Mobil baskı: aynı yüzde genişlikler; sayfa dikey olduğundan yazı çok küçültülmez */
 `;
 }
 
@@ -1577,13 +1600,13 @@ function buildTasksPrintCss(type, root, opts) {
 .tasks-print .table th:nth-child(5), .tasks-print .table td:nth-child(5) { width:61mm; }
 /* Görev türü başlık satırları */
 .tasks-print .task-group-row th {
-  background:#e5e7eb!important; color:#0f172a; text-align:left; font-size:8.5pt; font-weight:900;
-  padding:1.6mm 2mm!important; border-top:var(--pt-border-top);
+  background:#e8eefc!important; color:#1e3a8a; text-align:left; font-size:8.5pt; font-weight:900; text-transform:none; letter-spacing:0;
+  padding:1.6mm 2mm 1.6mm 3mm!important; border-top:var(--pt-border-top); border-left:2.2pt solid #1a56db;
   -webkit-print-color-adjust:exact; print-color-adjust:exact;
   break-after:avoid; page-break-after:avoid;
 }
 .tasks-print .task-group-row i { display:none; }
-.tasks-print .task-group-count { float:right; font-weight:700; color:#475569; }
+.tasks-print .task-group-count { float:right; font-weight:800; color:#1e3a8a; background:#fff; border:.5pt solid #b6c4e0; border-radius:2mm; padding:0 2mm; }
 .tasks-print .task-role { background:none!important; border:0!important; padding:0!important; color:#0f172a!important; font-weight:700; }
 /* Öğretmen hücresinde branş alt satırda */
 .tasks-print .table td:nth-child(1) small { display:block; font-size:6.5pt; color:#64748b; }
@@ -1810,23 +1833,25 @@ function printFrameAndCleanup(handle, printHtml, onAfterPrint) {
  * @param {'A4 portrait'|'A4 landscape'} orientation
  * @returns {string}
  */
-function buildFitToPageScript(orientation) {
+function buildFitToPageScript(orientation, minScale = 0.3) {
   const land = orientation !== 'A4 portrait';
   const wMm = land ? 277 : 190;       // @page margin:10mm → yazdırılabilir alan
   const hMm = land ? 190 : 277;
   return `<script>(function(){
-var PW=${wMm}*96/25.4, PH=(${hMm}-4)*96/25.4;
+var PW=${wMm}*96/25.4, PH=(${hMm}-4)*96/25.4, MIN=${minScale};
 function fit(){
   var el=document.getElementById('printFit'); if(!el) return;
   el.style.zoom=''; el.style.width=PW+'px';
   if(el.offsetHeight<=PH) return;
-  var s=0.98;
-  for(;s>0.3;s-=0.02){
+  var s=0.98, ok=false;
+  for(;s>=MIN-0.0001;s-=0.02){
     el.style.width=(PW/s)+'px';
-    if(el.offsetHeight*s<=PH) break;
+    if(el.offsetHeight*s<=PH){ ok=true; break; }
   }
-  if(s<0.3) s=0.3;
-  el.style.width=(PW/s)+'px';
+  if(!ok){                       // asgari ölçekte bile sığmıyor: olduğu gibi çok sayfa bırak
+    if(MIN<0.5){ s=MIN; el.style.width=(PW/s)+'px'; el.style.zoom=s; return; }
+    el.style.zoom=''; el.style.width=PW+'px'; return;
+  }
   el.style.zoom=s;
 }
 fit();
@@ -1961,9 +1986,12 @@ function printDocument(options) {
     const printTitle = esc(meta.title || opts.title || 'Yazdır');
     const browserPrintTitle = opts.type === 'teacher-profile' ? '&#8203;' : printTitle;
 
-    const fitOnePage = (opts.type === 'teacher-profile' || opts.type === 'class-profile');
-    const bodyInner = fitOnePage
-      ? `<div id="printFit" style="display:flow-root">${headerHtml}${rootClone.outerHTML}</div>${buildFitToPageScript(orientation)}`
+    // Profiller her zaman tek sayfaya sığdırılır; listeler/çizelgeler bir sayfayı az aşıyorsa (≈%25'e kadar) küçültülerek
+    // tek sayfaya alınır, daha uzunsa normal şekilde sayfalara bölünür. Çarşaflar kendi düzenini korur.
+    const hardFit = (opts.type === 'teacher-profile' || opts.type === 'class-profile');
+    const softFit = ['teachers', 'tasks', 'duty', 'entry-list', 'program-list', 'free', 'schedule'].includes(opts.type);
+    const bodyInner = (hardFit || softFit)
+      ? `<div id="printFit" style="display:flow-root">${headerHtml}${rootClone.outerHTML}</div>${buildFitToPageScript(orientation, hardFit ? 0.3 : 0.78)}`
       : `${headerHtml}${rootClone.outerHTML}`;
     const printHtml = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${browserPrintTitle}</title><style>${css}</style></head><body class="${bodyClass}">${bodyInner}</body></html>`;
 

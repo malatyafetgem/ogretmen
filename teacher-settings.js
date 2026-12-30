@@ -21,8 +21,11 @@ function renderSettings(){
     ${settingsGroup('orange','fas fa-user-tie','Öğretmenler','Excel aktarımlarında kullanılan öğretmen numaraları',`
       ${mkCard(disclosureSection({key:'settings-teacher-numbers',title:'Öğretmen Numaraları',icon:'fas fa-hashtag',meta:`${DB.teachers.length} öğretmen`,content:buildTeacherNumberSettings(),open:false}))}`)}
     ${settingsGroup('purple','fas fa-file-excel','Excel ile Aktarım','İçe aktarma sihirbazları ve tüm verinin Excel çıktısı',`
-      <div class="row g-3"><div class="col-xl-7">${buildImportSettings()}</div><div class="col-xl-5">${buildExportSettings()}</div></div>`)}
-    ${settingsGroup('red','fas fa-shield-halved','Yedekleme ve Silme','Sistemin tamamının yedeği, geri yükleme ve sıfırlama',buildBackupSettings())}
+      ${mkCard(disclosureSection({key:'settings-import',title:'İçe Aktar',icon:'fas fa-file-arrow-up',meta:'Öğretmen · Program · Görev',content:buildImportSettings(),open:false}))}
+      ${mkCard(disclosureSection({key:'settings-export',title:"Excel'e Aktar",icon:'fas fa-file-export',meta:`${exportSheetDefs().length} sayfa`,content:buildExportSettings(),open:false}))}`)}
+    ${settingsGroup('red','fas fa-shield-halved','Yedekleme ve Silme','Sistemin tamamının yedeği, geri yükleme ve sıfırlama',`
+      ${mkCard(disclosureSection({key:'settings-backup',title:'Yedekleme',icon:'fas fa-box-archive',meta:'JSON',content:buildBackupSettings(),open:false}))}
+      ${mkCard(disclosureSection({key:'settings-reset',title:'Veri Sıfırlama',icon:'fas fa-triangle-exclamation',meta:'Dikkat',content:buildResetSettings(),open:false}))}`)}
   </div>`;
   setTimeout(()=>{ if(typeof updateClassProgramConflictWarnings==='function') updateClassProgramConflictWarnings(); },0);
 }
@@ -98,12 +101,12 @@ function importCard({icon,title,desc,onchange,template,extra=''}){
 }
 
 function buildImportSettings(){
-  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-file-arrow-up me-2"></i>İçe Aktar <small class="text-muted">Excel / CSV</small></h3></div><div class="card-body import-card-list">
+  return `<div class="import-card-list">
     <p class="text-muted small mb-0">Her aktarmada bir sihirbaz açılır: sütunları eşleştirir, önizleme gösterir, onayınızla kaydeder. Öğretmenler <strong>Öğretmen No</strong> ile eşleşir (numaralar Öğretmenler grubunda).</p>
     ${importCard({icon:'fas fa-user-tie',title:'Öğretmenler',desc:'Numara doluysa o numaralı öğretmen güncellenir; boşsa yeni öğretmen eklenir ve sıradaki numarayı alır.',onchange:'importTeacherFile(event)',template:'downloadTeacherTemplate'})}
     ${importCard({icon:'fas fa-calendar-days',title:'Ders Programı',desc:'Öğretmen No, sınıf, gün, ders saati ve ders. Çakışmalar önizlemede gösterilir.',onchange:'importScheduleFileWizard(event)',template:'downloadScheduleTemplate'})}
     ${importCard({icon:'fas fa-list-check',title:'Görevler',desc:'Sınıf rehberliği, kulüp, proje, kurul/komisyon, belirli gün ve haftalar ile kendi yazacağınız her tür.',onchange:'importTaskFileWizard(event)',template:'downloadTaskTemplate',extra:'<button type="button" class="btn btn-outline-danger btn-sm" onclick="deleteAllTasks()"><i class="fas fa-trash me-1"></i>Tüm Görevleri Sil</button>'})}
-  </div></div>`;
+  </div>`;
 }
 
 function buildExportSettings(){
@@ -111,25 +114,28 @@ function buildExportSettings(){
   const sel=Array.isArray(window.exportSelection)?window.exportSelection:defs.map(d=>d.key);
   const allOn=defs.every(d=>sel.includes(d.key));
   const pills=defs.map(d=>`<label class="export-pill"><input type="checkbox" class="export-sheet-check" value="${d.key}" ${sel.includes(d.key)?'checked':''} onchange="syncExportSelection()"><span class="export-pill-body"><i class="${d.icon}"></i><span class="export-pill-text"><strong>${escapeHtml(d.label)}</strong>${d.count()?`<small>${escapeHtml(d.count())}</small>`:''}</span></span></label>`).join('');
-  return `<div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-file-export me-2"></i>Excel'e Aktar</h3></div><div class="card-body export-body">
+  return `<div class="export-body">
     <p class="text-muted small mb-0">Dışa aktarmak istediğiniz sayfaları seçin; her biri Excel dosyasında ayrı bir sayfa olur.</p>
     <label class="export-pill export-pill-all"><input type="checkbox" id="exportAll" ${allOn?'checked':''} onchange="toggleExportAll(this)"><span class="export-pill-body"><i class="fas fa-check-double"></i><span class="export-pill-text"><strong>Tümü</strong><small>Sistemdeki her şey</small></span></span></label>
     <div class="export-grid">${pills}</div>
     <button id="exportDownloadBtn" class="btn btn-success" onclick="exportToExcel()"><i class="fas fa-file-excel me-1"></i>Excel İndir<span class="export-btn-count">${sel.length?` (${sel.length} sayfa)`:''}</span></button>
-  </div></div>`;
+  </div>`;
 }
 
 function buildBackupSettings(){
-  return `<div class="row g-3">
-    <div class="col-lg-6"><div class="card obs-panel h-100"><div class="card-header"><h3 class="card-title"><i class="fas fa-box-archive me-2"></i>Yedekleme</h3></div><div class="card-body d-grid gap-3">
-      <p class="text-muted small mb-0">JSON yedeği sistemin tamamını içerir (öğretmenler, program, görevler, ayarlar). Başka bir cihaza taşımak veya geri dönmek için kullanın.</p>
+  return `<div class="d-grid gap-3 settings-body-narrow">
+    <p class="text-muted small mb-0">JSON yedeği sistemin tamamını içerir (öğretmenler, program, görevler, ayarlar). Başka bir cihaza taşımak veya geri dönmek için kullanın. Geri yüklemeden önce mevcut verinin yedeği otomatik indirilir.</p>
+    <div class="d-flex flex-wrap gap-2">
       <button class="btn btn-outline-primary" onclick="exportBackup()"><i class="fas fa-download me-1"></i>Yedeği İndir</button>
       <label class="btn btn-outline-secondary mb-0"><i class="fas fa-upload me-1"></i>Yedekten Geri Yükle<input type="file" accept=".json" hidden onchange="importBackup(event)"></label>
-    </div></div></div>
-    <div class="col-lg-6"><div class="card obs-panel h-100 danger-zone"><div class="card-header"><h3 class="card-title"><i class="fas fa-triangle-exclamation me-2"></i>Veri Sıfırlama</h3></div><div class="card-body d-grid gap-3">
-      <p class="text-muted small mb-0">Tüm öğretmen, program, görev ve ayar verisini siler. Önce yedek almanız önerilir; bu işlem geri alınamaz.</p>
-      <button class="btn btn-outline-danger" onclick="resetAllData()"><i class="fas fa-trash me-1"></i>Tüm Verileri Sıfırla</button>
-    </div></div></div>
+    </div>
+  </div>`;
+}
+
+function buildResetSettings(){
+  return `<div class="d-grid gap-3 settings-body-narrow danger-zone-body">
+    <p class="text-muted small mb-0">Tüm öğretmen, program, görev ve ayar verisini bulut dahil siler. İşlemden önce yedek indirilir ve onay için <strong>SİL</strong> yazmanız istenir. Bu işlem geri alınamaz.</p>
+    <div><button class="btn btn-outline-danger" onclick="resetAllData()"><i class="fas fa-trash me-1"></i>Tüm Verileri Sıfırla</button></div>
   </div>`;
 }
 
